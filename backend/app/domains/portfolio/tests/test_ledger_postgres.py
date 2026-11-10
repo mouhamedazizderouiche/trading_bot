@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import os
 import unittest
 from decimal import Decimal
@@ -507,11 +507,145 @@ class PostgreSQLLedgerTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(count, 1)
+    async def test_reversal_rejects_invalid_original_entry_ids(self):
+        invalid_ids = [
+            0,
+            -1,
+            True,
+            False,
+            2147483648,
+            "123",
+            1.5,
+            None,
+        ]
+
+        async with TestSession() as session:
+            for invalid_id in invalid_ids:
+                with self.subTest(original_entry_id=invalid_id):
+                    with self.assertRaises(ValueError):
+                        await record_reversal(
+                            session,
+                            original_entry_id=invalid_id,
+                            idempotency_key=uuid4().hex,
+                        )
+
+    async def test_direct_ledger_insert_rejects_account_currency_mismatch(self):
+        async with TestSession() as session:
+            with self.assertRaises(DBAPIError):
+                await session.execute(
+                    text("""
+                        INSERT INTO ledger_entries (
+                            account_id,
+                            entry_type,
+                            amount,
+                            currency,
+                            occurred_at,
+                            created_at
+                        )
+                        VALUES (
+                            :account_id,
+                            'deposit',
+                            10.00,
+                            'EUR',
+                            NOW(),
+                            NOW()
+                        )
+                    """),
+                    {"account_id": self.account_id},
+                )
+            await session.rollback()
+
+    async def test_database_rejects_invalid_account_currency_format(self):
+        async with TestSession() as session:
+            with self.assertRaises(DBAPIError):
+                await session.execute(
+                    text("""
+                        INSERT INTO trading_accounts (name, currency, created_at)
+                        VALUES ('Invalid currency test', 'usd', NOW())
+                    """)
+                )
+            await session.rollback()
+
+    async def test_account_currency_is_immutable(self):
+        async with TestSession() as session:
+            with self.assertRaises(DBAPIError):
+                await session.execute(
+                    text("""
+                        UPDATE trading_accounts
+                        SET currency = 'EUR'
+                        WHERE id = :account_id
+                    """),
+                    {"account_id": self.account_id},
+                )
+            await session.rollback()
+
+        async with TestSession() as session:
+            account = await session.get(TradingAccount, self.account_id)
+            self.assertEqual(account.currency, "USD")
+
+    async def test_concurrent_ledger_insert_and_currency_update_preserve_invariant(self):
+        async def insert_ledger_entry():
+            async with TestSession() as session:
+                await session.execute(
+                    text("""
+                        INSERT INTO ledger_entries (
+                            account_id,
+                            entry_type,
+                            amount,
+                            currency,
+                            occurred_at,
+                            created_at
+                        )
+                        VALUES (
+                            :account_id,
+                            'deposit',
+                            10.00,
+                            'USD',
+                            NOW(),
+                            NOW()
+                        )
+                    """),
+                    {"account_id": self.account_id},
+                )
+                await session.commit()
+
+        async def update_account_currency():
+            async with TestSession() as session:
+                try:
+                    await session.execute(
+                        text("""
+                            UPDATE trading_accounts
+                            SET currency = 'EUR'
+                            WHERE id = :account_id
+                        """),
+                        {"account_id": self.account_id},
+                    )
+                    await session.commit()
+                    return None
+                except DBAPIError as exc:
+                    await session.rollback()
+                    return exc
+
+        insert_result, update_result = await asyncio.gather(
+            insert_ledger_entry(),
+            update_account_currency(),
+        )
+
+        self.assertIsNone(insert_result)
+        self.assertIsInstance(update_result, DBAPIError)
+
+        async with TestSession() as session:
+            account = await session.get(TradingAccount, self.account_id)
+            entries = await session.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.account_id == self.account_id
+                )
+            )
+
+            self.assertEqual(account.currency, "USD")
+            self.assertTrue(
+                all(entry.currency == account.currency for entry in entries)
+            )
+
 if __name__ == "__main__":
     unittest.main()
-
-
-
-
-
-

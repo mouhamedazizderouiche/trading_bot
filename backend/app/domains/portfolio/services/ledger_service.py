@@ -1,4 +1,4 @@
-﻿
+
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -258,8 +258,11 @@ async def record_reversal(
         not isinstance(original_entry_id, int)
         or isinstance(original_entry_id, bool)
         or original_entry_id <= 0
+        or original_entry_id > MAX_ACCOUNT_ID
     ):
-        raise ValueError("original_entry_id must be a positive integer")
+        raise ValueError(
+            f"original_entry_id must be between 1 and {MAX_ACCOUNT_ID}"
+        )
 
     idempotency_key = _normalize_idempotency_key(idempotency_key)
     reference = _normalize_reference(reference)
