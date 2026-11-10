@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -18,6 +18,10 @@ class LedgerEntry(Base):
     __tablename__ = "ledger_entries"
 
     __table_args__ = (
+        CheckConstraint(
+            "currency ~ '^[A-Z]{3}$'",
+            name="ck_ledger_entries_currency_format",
+        ),
         CheckConstraint(
             "entry_type IN "
             "('deposit', 'withdrawal', 'realized_pnl', "
