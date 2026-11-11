@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import os
 from logging.config import fileConfig
 
@@ -10,6 +10,10 @@ from app.infrastructure.database.base import Base
 
 # Register domain models with SQLAlchemy metadata before Alembic runs.
 import app.domains.portfolio.models  # noqa: F401
+import app.domains.authentication.models  # noqa: F401
+import app.domains.strategy.models  # noqa: F401
+import app.domains.market_data.models  # noqa: F401
+import app.domains.execution.models  # noqa: F401
 
 config = context.config
 

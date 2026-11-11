@@ -41,10 +41,21 @@ def _validate_positive_amount(amount: Decimal) -> None:
         raise ValueError("amount must be finite")
     if amount <= Decimal("0"):
         raise ValueError("amount must be greater than zero")
-    if amount.as_tuple().exponent < -8:
-        raise ValueError("amount cannot have more than 8 decimal places")
     if amount.adjusted() >= 12:
         raise ValueError("amount exceeds the supported precision")
+
+    if not amount.is_zero():
+        _, digits, exponent = amount.as_tuple()
+        if exponent < -8:
+            required_zeros = -8 - exponent
+            trailing_zeros = 0
+            for digit in reversed(digits):
+                if digit != 0:
+                    break
+                trailing_zeros += 1
+
+            if trailing_zeros < required_zeros:
+                raise ValueError("amount cannot be represented exactly at 8 decimal places")
 
 
 def _normalize_idempotency_key(key: str) -> str:

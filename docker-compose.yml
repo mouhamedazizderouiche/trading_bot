@@ -39,6 +39,7 @@ services:
   frontend:
     build:
       context: ./frontend
+      dockerfile: Dockerfile.dev
     container_name: xau-frontend
     restart: unless-stopped
     ports:

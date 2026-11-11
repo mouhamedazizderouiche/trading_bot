@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -36,6 +36,20 @@ class TestLedgerValidation(unittest.TestCase):
     def test_rejects_more_than_eight_decimal_places(self):
         with self.assertRaises(ValueError):
             _validate_positive_amount(Decimal("10.123456789"))
+
+    def test_accepts_representable_trailing_zeros(self):
+        _validate_positive_amount(Decimal("10.000000000"))
+
+    def test_rejects_value_requiring_rounding(self):
+        with self.assertRaises(ValueError):
+            _validate_positive_amount(Decimal("10.000000001"))
+
+    def test_accepts_maximum_supported_amount(self):
+        _validate_positive_amount(Decimal("999999999999.99999999"))
+
+    def test_rejects_amount_exceeding_supported_precision(self):
+        with self.assertRaises(ValueError):
+            _validate_positive_amount(Decimal("1000000000000"))
 
     def test_accepts_valid_amount(self):
         _validate_positive_amount(Decimal("100.12345678"))

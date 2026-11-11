@@ -1,79 +1,42 @@
+# Environment files and secrets
 .env
 .env.*
 !.env.example
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-
-# Node / React
-node_modules/
-dist/
-.vite/
-
-# IDE
-.idea/
-.vscode/
-
-# Operating system
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-logs/
-
-# Temporary files
-*.tmp
-# Local database backups
-backups/
-
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
+!.env.production.example
 
 # Python
 __pycache__/
 *.py[cod]
 *.pyo
+.venv/
+venv/
+env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
 
-# Virtual environments
-.venv/
-venv/
-env/
-
-# Node.js
+# Node.js / frontend
 node_modules/
 dist/
 build/
+.vite/
+*.tsbuildinfo
 npm-debug.log*
 
 # IDE
-.vscode/
 .idea/
+.vscode/
 
 # Operating system
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs and temporary files
 *.log
 logs/
-
-# Temporary files
 *.tmp
 
-# Local database backups
+# Local database backups and working snapshots
 backups/

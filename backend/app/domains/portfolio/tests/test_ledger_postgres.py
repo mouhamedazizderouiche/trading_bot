@@ -25,7 +25,7 @@ from app.domains.portfolio.services.ledger_service import (
 # Never allow integration tests to connect to the development database.
 base_url = make_url(os.environ["DATABASE_URL"])
 
-if base_url.database not in ("trading", "xau_trading_test"):
+if base_url.database != "trading":
     raise RuntimeError(
         "Unexpected DATABASE_URL database. Refusing to run integration tests."
     )

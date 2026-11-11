@@ -1,0 +1,1 @@
+﻿"""Local installation authentication domain."""

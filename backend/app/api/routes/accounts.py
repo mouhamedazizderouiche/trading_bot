@@ -1,4 +1,5 @@
-﻿from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
+from app.api.dependencies import get_current_admin
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.portfolio.repositories.ledger_repository import (
@@ -30,7 +31,7 @@ from app.domains.portfolio.services.ledger_service import (
 from app.infrastructure.database.session import get_db
 
 
-router = APIRouter(
+router = APIRouter(dependencies=[Depends(get_current_admin)],
     prefix="/api/v1/accounts",
     tags=["Accounts"],
 )
@@ -51,13 +52,13 @@ def _raise_ledger_http_error(exc: Exception) -> None:
 
     if isinstance(exc, (AccountValidationError, LedgerCurrencyMismatchError)):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
     if isinstance(exc, (ValueError, TypeError)):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
@@ -85,7 +86,7 @@ async def create_account_endpoint(
 
     except AccountValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
@@ -113,7 +114,7 @@ async def get_account_endpoint(
 
     except AccountValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 

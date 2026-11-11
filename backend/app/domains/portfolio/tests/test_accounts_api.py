@@ -1,4 +1,4 @@
-﻿import os
+import os
 import unittest
 from uuid import uuid4
 from unittest.mock import patch
@@ -10,15 +10,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.api.routes import accounts as accounts_route
+from app.domains.authentication.tests.api_auth import authenticate_test_client
 from app.domains.portfolio.models import TradingAccount
-from app.infrastructure.database.session import get_db
+from app.infrastructure.database.session import get_auth_db, get_db
 from app.main import app
 
 
 # Never allow API tests to use the development database.
 base_url = make_url(os.environ["DATABASE_URL"])
 
-if base_url.database not in ("trading", "xau_trading_test"):
+if base_url.database != "trading":
     raise RuntimeError(
         "Unexpected DATABASE_URL database. Refusing to run API tests."
     )
@@ -45,10 +46,15 @@ class AccountAPITests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app.dependency_overrides[get_db] = override_get_db
-
+        app.dependency_overrides[get_auth_db] = override_get_db
         self.client = AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",
+        )
+
+        await authenticate_test_client(
+            self.client,
+            self.TestSession,
         )
 
     async def asyncTearDown(self):
@@ -153,6 +159,7 @@ class AccountAPITests(unittest.IsolatedAsyncioTestCase):
         async with AsyncClient(
             transport=transport,
             base_url="http://test",
+            headers=self.client.headers,
         ) as client:
             with patch.object(
                 accounts_route,
