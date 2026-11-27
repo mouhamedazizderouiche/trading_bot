@@ -6,16 +6,14 @@ from decimal import Decimal, localcontext
 from enum import Enum
 from typing import Any
 
+from app.domains.strategy.services.configuration import (
+    StrategyConfigurationError,
+    validate_strategy_configuration,
+)
+
 
 _INSTRUMENT_PATTERN = re.compile(r"^[A-Z0-9_]{3,20}$")
-_ALLOWED_CONFIGURATION_KEYS = {
-    "type",
-    "fast_period",
-    "slow_period",
-}
-_STRATEGY_TYPE = "moving_average_crossover"
-_MAX_PERIOD = 10_000
-_MAX_OBSERVATIONS = _MAX_PERIOD + 1
+_MAX_OBSERVATIONS = 10_001
 
 
 class StrategyEvaluationError(ValueError):
@@ -67,44 +65,12 @@ def _validate_identity(
 def _validate_configuration(
     configuration: dict[str, Any],
 ) -> tuple[int, int]:
-    if not isinstance(configuration, dict):
-        raise StrategyEvaluationError(
-            "Configuration must be a JSON object"
-        )
+    try:
+        validated = validate_strategy_configuration(configuration)
+    except StrategyConfigurationError as exc:
+        raise StrategyEvaluationError(str(exc)) from exc
 
-    if set(configuration) != _ALLOWED_CONFIGURATION_KEYS:
-        raise StrategyEvaluationError(
-            "Configuration must contain exactly type, fast_period, "
-            "and slow_period"
-        )
-
-    if configuration["type"] != _STRATEGY_TYPE:
-        raise StrategyEvaluationError("Unsupported strategy type")
-
-    fast_period = configuration["fast_period"]
-    slow_period = configuration["slow_period"]
-
-    if type(fast_period) is not int or type(slow_period) is not int:
-        raise StrategyEvaluationError(
-            "Moving average periods must be integers"
-        )
-
-    if not 1 <= fast_period <= _MAX_PERIOD:
-        raise StrategyEvaluationError(
-            "fast_period must be between 1 and 10000"
-        )
-
-    if not 1 <= slow_period <= _MAX_PERIOD:
-        raise StrategyEvaluationError(
-            "slow_period must be between 1 and 10000"
-        )
-
-    if fast_period >= slow_period:
-        raise StrategyEvaluationError(
-            "slow_period must be greater than fast_period"
-        )
-
-    return fast_period, slow_period
+    return validated["fast_period"], validated["slow_period"]
 
 
 def _validate_prices(prices: Sequence[Decimal]) -> None:

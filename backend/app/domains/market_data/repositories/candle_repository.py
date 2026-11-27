@@ -119,3 +119,34 @@ async def list_candles(
 
     result = await session.scalars(statement)
     return list(result.all())
+
+
+async def list_latest_candles(
+    session: AsyncSession,
+    *,
+    instrument: str,
+    timeframe: str,
+    source: str,
+    limit: int = 100,
+) -> list[MarketCandleRecord]:
+    """Return the newest candles in chronological order."""
+
+    if type(limit) is not int or not 1 <= limit <= 10001:
+        raise ValueError("limit must be an integer between 1 and 10001")
+
+    statement = (
+        select(MarketCandleRecord)
+        .where(
+            MarketCandleRecord.instrument == instrument,
+            MarketCandleRecord.timeframe == timeframe,
+            MarketCandleRecord.source == source,
+        )
+        .order_by(MarketCandleRecord.timestamp.desc())
+        .limit(limit)
+    )
+
+    result = await session.scalars(statement)
+    records = list(result.all())
+    records.reverse()
+
+    return records

@@ -1,5 +1,7 @@
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -11,7 +13,14 @@ from sqlalchemy.pool import NullPool
 
 from app.api.routes import strategies as strategies_route
 from app.domains.authentication.tests.api_auth import authenticate_test_client
-from app.domains.strategy.models import Strategy, StrategyVersion
+from app.domains.market_data.models.candle import MarketCandle
+from app.domains.market_data.models.candle_record import MarketCandleRecord
+from app.domains.market_data.repositories import add_candle
+from app.domains.strategy.models import (
+    Strategy,
+    StrategyVersion,
+    StrategySignalRecord,
+)
 from app.infrastructure.database.session import get_auth_db, get_db
 from app.main import app
 
@@ -132,8 +141,9 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
     async def test_create_version_and_preserve_configuration(self):
         strategy = await self._create_strategy()
         configuration = {
-            "entry": {"period": 20, "threshold": 1.5},
-            "risk": {"max_position_size": 0.1},
+            "type": "moving_average_crossover",
+            "fast_period": 5,
+            "slow_period": 20,
         }
 
         response = await self.client.post(
@@ -150,6 +160,7 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["strategy_id"], strategy["id"])
         self.assertEqual(data["version"], 1)
         self.assertEqual(data["instrument"], "XAUUSD")
+        self.assertEqual(data["timeframe"], "15m")
         self.assertEqual(data["configuration"], configuration)
 
         async with self.TestSession() as session:
@@ -167,7 +178,11 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             json={
                 "instrument": "XAUUSD",
                 "timeframe": "M5",
-                "configuration": {"revision": 1},
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 5,
+                },
             },
         )
         second = await self.client.post(
@@ -175,7 +190,11 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             json={
                 "instrument": "XAUUSD",
                 "timeframe": "M5",
-                "configuration": {"revision": 2},
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 3,
+                    "slow_period": 8,
+                },
             },
         )
 
@@ -200,7 +219,11 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             json={
                 "instrument": "XAUUSD",
                 "timeframe": "H1",
-                "configuration": {"revision": 1},
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 5,
+                },
             },
         )
         self.assertEqual(created.status_code, 201)
@@ -230,7 +253,11 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             json={
                 "instrument": "invalid instrument",
                 "timeframe": "M15",
-                "configuration": {},
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 5,
+                },
             },
         )
 
@@ -266,7 +293,11 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             json={
                 "instrument": "XAUUSD",
                 "timeframe": "M15",
-                "configuration": {},
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 5,
+                },
             },
         )
 
@@ -314,6 +345,294 @@ class StrategyAPITests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(count, 0)
+
+
+    async def _create_active_version_for_evaluation(self):
+        strategy = await self._create_strategy()
+
+        version_response = await self.client.post(
+            f"/api/v1/strategies/{strategy['id']}/versions",
+            json={
+                "instrument": "XAUUSD",
+                "timeframe": "M1",
+                "configuration": {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 3,
+                },
+            },
+        )
+        self.assertEqual(version_response.status_code, 201)
+
+        status_response = await self.client.patch(
+            f"/api/v1/strategies/{strategy['id']}/status",
+            json={"status": "active"},
+        )
+        self.assertEqual(status_response.status_code, 200)
+
+        return strategy["id"], version_response.json()["id"]
+
+    async def _seed_evaluation_candles(self, source):
+        closes = [10, 9, 8, 9, 12]
+        timestamp = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+        async with self.TestSession() as session:
+            async with session.begin():
+                for index, close in enumerate(closes):
+                    price = Decimal(str(close))
+                    candle = MarketCandle(
+                        instrument="XAUUSD",
+                        timeframe="1m",
+                        timestamp=timestamp + timedelta(minutes=index),
+                        open=price,
+                        high=price,
+                        low=price,
+                        close=price,
+                        volume=Decimal("1"),
+                        source=source,
+                        is_complete=True,
+                    )
+                    await add_candle(session, candle)
+
+    async def test_evaluate_strategy_version_persists_signal(self):
+        strategy_id, version_id = (
+            await self._create_active_version_for_evaluation()
+        )
+        source = f"api-signal-{uuid4().hex}"
+
+        await self._seed_evaluation_candles(source)
+
+        response = await self.client.post(
+            f"/api/v1/strategies/{strategy_id}/versions/1/evaluate",
+            json={"source": source},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+
+        self.assertGreater(data["id"], 0)
+        self.assertEqual(data["strategy_version_id"], version_id)
+        self.assertGreater(data["candle_id"], 0)
+        self.assertEqual(data["action"], "BUY")
+        self.assertTrue(data["reason"])
+
+        async with self.TestSession() as session:
+            persisted = await session.get(
+                StrategySignalRecord,
+                data["id"],
+            )
+
+        self.assertIsNotNone(persisted)
+        self.assertEqual(persisted.strategy_version_id, version_id)
+        self.assertEqual(persisted.candle_id, data["candle_id"])
+        self.assertEqual(persisted.action, "BUY")
+
+    async def test_evaluate_strategy_version_rejects_invalid_source(self):
+        strategy_id, _ = (
+            await self._create_active_version_for_evaluation()
+        )
+
+        response = await self.client.post(
+            f"/api/v1/strategies/{strategy_id}/versions/1/evaluate",
+            json={"source": "invalid/source"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    async def test_evaluate_missing_strategy_returns_404(self):
+        response = await self.client.post(
+            "/api/v1/strategies/2147483647/versions/1/evaluate",
+            json={"source": f"missing-{uuid4().hex}"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    async def test_evaluate_missing_version_returns_404(self):
+        strategy_id, _ = (
+            await self._create_active_version_for_evaluation()
+        )
+
+        response = await self.client.post(
+            f"/api/v1/strategies/{strategy_id}/versions/99/evaluate",
+            json={"source": f"missing-{uuid4().hex}"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    async def test_evaluate_paused_strategy_returns_422(self):
+        strategy_id, _ = (
+            await self._create_active_version_for_evaluation()
+        )
+
+        status_response = await self.client.patch(
+            f"/api/v1/strategies/{strategy_id}/status",
+            json={"status": "paused"},
+        )
+        self.assertEqual(status_response.status_code, 200)
+
+        response = await self.client.post(
+            f"/api/v1/strategies/{strategy_id}/versions/1/evaluate",
+            json={"source": f"paused-{uuid4().hex}"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    async def test_evaluate_repeated_request_returns_same_signal(self):
+        strategy_id, version_id = (
+            await self._create_active_version_for_evaluation()
+        )
+        source = f"api-idempotent-{uuid4().hex}"
+
+        await self._seed_evaluation_candles(source)
+
+        endpoint = (
+            f"/api/v1/strategies/{strategy_id}/versions/1/evaluate"
+        )
+
+        first = await self.client.post(
+            endpoint,
+            json={"source": source},
+        )
+        second = await self.client.post(
+            endpoint,
+            json={"source": source},
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.json()["id"], second.json()["id"])
+        self.assertEqual(
+            first.json()["candle_id"],
+            second.json()["candle_id"],
+        )
+
+        async with self.TestSession() as session:
+            count = await session.scalar(
+                select(func.count())
+                .select_from(StrategySignalRecord)
+                .where(
+                    StrategySignalRecord.strategy_version_id == version_id,
+                    StrategySignalRecord.candle_id == first.json()["candle_id"],
+                )
+            )
+
+        self.assertEqual(count, 1)
+
+
+    async def _seed_signal_history(self):
+        strategy_id, version_id = (
+            await self._create_active_version_for_evaluation()
+        )
+        source = f"history-{uuid4().hex}"
+
+        await self._seed_evaluation_candles(source)
+
+        async with self.TestSession() as session:
+            candles = list(
+                (
+                    await session.scalars(
+                        select(MarketCandleRecord)
+                        .where(MarketCandleRecord.source == source)
+                        .order_by(MarketCandleRecord.timestamp.asc())
+                    )
+                ).all()
+            )
+
+            self.assertGreaterEqual(len(candles), 3)
+
+            actions = ["BUY", "SELL", "HOLD"]
+
+            for index, (candle, action) in enumerate(
+                zip(candles[-3:], actions)
+            ):
+                session.add(
+                    StrategySignalRecord(
+                        strategy_version_id=version_id,
+                        candle_id=candle.id,
+                        action=action,
+                        fast_sma=Decimal("10.0000000000000000"),
+                        slow_sma=Decimal("9.0000000000000000"),
+                        previous_fast_sma=Decimal("9.0000000000000000"),
+                        previous_slow_sma=Decimal("9.5000000000000000"),
+                        evaluated_at=(
+                            datetime(2026, 1, 1, tzinfo=timezone.utc)
+                            + timedelta(minutes=index)
+                        ),
+                        reason=f"History integration test {action}",
+                    )
+                )
+
+            await session.commit()
+
+        return strategy_id
+
+    async def test_signal_history_returns_newest_first(self):
+        strategy_id = await self._seed_signal_history()
+
+        response = await self.client.get(
+            f"/api/v1/strategies/{strategy_id}/signals"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["action"] for item in response.json()],
+            ["HOLD", "SELL", "BUY"],
+        )
+
+    async def test_signal_history_supports_pagination(self):
+        strategy_id = await self._seed_signal_history()
+        endpoint = f"/api/v1/strategies/{strategy_id}/signals"
+
+        first = await self.client.get(
+            endpoint,
+            params={"limit": 2, "offset": 0},
+        )
+        second = await self.client.get(
+            endpoint,
+            params={"limit": 2, "offset": 2},
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(
+            [item["action"] for item in first.json()],
+            ["HOLD", "SELL"],
+        )
+        self.assertEqual(
+            [item["action"] for item in second.json()],
+            ["BUY"],
+        )
+
+    async def test_signal_history_filters_by_action(self):
+        strategy_id = await self._seed_signal_history()
+
+        response = await self.client.get(
+            f"/api/v1/strategies/{strategy_id}/signals",
+            params={"action": "BUY"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["action"] for item in response.json()],
+            ["BUY"],
+        )
+
+    async def test_signal_history_rejects_invalid_action(self):
+        strategy_id = await self._seed_signal_history()
+
+        response = await self.client.get(
+            f"/api/v1/strategies/{strategy_id}/signals",
+            params={"action": "INVALID"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    async def test_signal_history_missing_strategy_returns_404(self):
+        response = await self.client.get(
+            "/api/v1/strategies/2147483647/signals"
+        )
+
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":

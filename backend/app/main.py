@@ -1,10 +1,12 @@
-﻿import os
+import os
 
 from fastapi import FastAPI, HTTPException
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.accounts import router as accounts_router
 from app.api.routes.strategies import router as strategies_router
+from app.api.routes.market_data import router as market_data_router
+from app.api.routes.mt5_bridge import router as mt5_bridge_router
 from app.infrastructure.database.session import check_database_connection
 
 
@@ -22,6 +24,8 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(accounts_router)
 app.include_router(strategies_router)
+app.include_router(market_data_router)
+app.include_router(mt5_bridge_router)
 
 
 @app.get("/health/live", tags=["Health"])

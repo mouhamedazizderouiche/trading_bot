@@ -1,5 +1,5 @@
 from app.api.dependencies import get_current_admin
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.strategy.schemas import (
@@ -8,6 +8,8 @@ from app.domains.strategy.schemas import (
     StrategyStatusUpdate,
     StrategyVersionCreate,
     StrategyVersionRead,
+    StrategySignalEvaluate,
+    StrategySignalRead,
 )
 from app.domains.strategy.services import (
     StrategyNotFoundError,
@@ -19,8 +21,11 @@ from app.domains.strategy.services import (
     list_strategies,
     list_strategy_versions,
     update_strategy_status,
+    evaluate_strategy_version,
+    get_strategy_signal_history,
 )
 from app.infrastructure.database.session import get_db
+from app.domains.strategy.services.signal_evaluator import StrategyEvaluationError
 
 
 router = APIRouter(dependencies=[Depends(get_current_admin)],
@@ -160,6 +165,63 @@ async def get_strategy_version_endpoint(
             session,
             strategy_id=strategy_id,
             version=version,
+        )
+    except (StrategyValidationError, StrategyNotFoundError) as exc:
+        _raise_strategy_http_error(exc)
+
+
+@router.post(
+    "/{strategy_id}/versions/{version}/evaluate",
+    response_model=StrategySignalRead,
+    status_code=status.HTTP_200_OK,
+)
+async def evaluate_strategy_version_endpoint(
+    payload: StrategySignalEvaluate,
+    strategy_id: int = Path(gt=0, le=2147483647),
+    version: int = Path(gt=0, le=2147483647),
+    session: AsyncSession = Depends(get_db),
+):
+    try:
+        async with session.begin():
+            signal = await evaluate_strategy_version(
+                session,
+                strategy_id=strategy_id,
+                version=version,
+                source=payload.source,
+            )
+        return signal
+    except (StrategyValidationError, StrategyNotFoundError) as exc:
+        _raise_strategy_http_error(exc)
+    except StrategyEvaluationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/{strategy_id}/signals",
+    response_model=list[StrategySignalRead],
+)
+async def get_strategy_signal_history_endpoint(
+    strategy_id: int = Path(gt=0, le=2147483647),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    action: str | None = Query(
+        default=None,
+        min_length=3,
+        max_length=4,
+        pattern=r"^(BUY|SELL|HOLD)$",
+    ),
+    session: AsyncSession = Depends(get_db),
+):
+    try:
+        return await get_strategy_signal_history(
+            session,
+            strategy_id=strategy_id,
+            limit=limit,
+            offset=offset,
+            action=action,
         )
     except (StrategyValidationError, StrategyNotFoundError) as exc:
         _raise_strategy_http_error(exc)

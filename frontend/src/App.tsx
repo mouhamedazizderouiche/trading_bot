@@ -10,17 +10,127 @@ type Account = {
   id: number;
   name: string;
   currency: string;
+  created_at: string;
+};
+
+type MarketQuote = {
+  id: number;
+  instrument: string;
+  bid: string | number;
+  ask: string | number;
+  timestamp: string;
+  source: string;
+  sequence: number | null;
+};
+
+type Strategy = {
+  id: number;
+  name: string;
+  description: string | null;
+  status: "draft" | "active" | "paused" | "archived";
+  created_at: string;
+  updated_at: string;
 };
 
 type PasswordChangeResponse = {
   detail: string;
 };
 
+type PanelState = "loading" | "ready" | "unavailable";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim() === "") return false;
+
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
+}
+
+function isValidAccount(value: unknown): value is Account {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value.id) &&
+    Number(value.id) > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    typeof value.currency === "string" &&
+    /^[A-Z]{3}$/.test(value.currency) &&
+    isValidTimestamp(value.created_at)
+  );
+}
+
+function isValidMarketQuote(value: unknown): value is MarketQuote {
+  if (!isRecord(value)) return false;
+
+  const bid = Number(value.bid);
+  const ask = Number(value.ask);
+
+  return (
+    Number.isInteger(value.id) &&
+    Number(value.id) > 0 &&
+    value.instrument === "XAUUSD" &&
+    (typeof value.bid === "string" || typeof value.bid === "number") &&
+    (typeof value.ask === "string" || typeof value.ask === "number") &&
+    Number.isFinite(bid) &&
+    Number.isFinite(ask) &&
+    bid > 0 &&
+    ask >= bid &&
+    isValidTimestamp(value.timestamp) &&
+    typeof value.source === "string" &&
+    /^[A-Za-z0-9_.:-]{1,64}$/.test(value.source) &&
+    (value.sequence === null ||
+      (Number.isInteger(value.sequence) && Number(value.sequence) > 0))
+  );
+}
+
+function isValidStrategy(value: unknown): value is Strategy {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value.id) &&
+    Number(value.id) > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    (typeof value.description === "string" || value.description === null) &&
+    ["draft", "active", "paused", "archived"].includes(String(value.status)) &&
+    isValidTimestamp(value.created_at) &&
+    isValidTimestamp(value.updated_at)
+  );
+}
+
+function formatPrice(value: string | number): string {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? number.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 5,
+      })
+    : "—";
+}
+
+function formatTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Timestamp unavailable"
+    : date.toLocaleString();
+}
+
 function App() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [quote, setQuote] = useState<MarketQuote | null>(null);
+  const [strategies, setStrategies] = useState<Strategy[]>([]);
+  const [quoteState, setQuoteState] = useState<PanelState>("loading");
+  const [strategyState, setStrategyState] = useState<PanelState>("loading");
+  const [quoteError, setQuoteError] = useState("");
+  const [strategyError, setStrategyError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<number | null>(null);
+
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -38,15 +148,25 @@ function App() {
 
   const tokenRef = useRef<string | null>(null);
   const expiryRef = useRef<number | null>(null);
+  const dashboardRequestIdRef = useRef(0);
 
   const endSession = useCallback((message = "") => {
     tokenRef.current = null;
     expiryRef.current = null;
+    dashboardRequestIdRef.current += 1;
 
+    setRefreshing(false);
     setToken(null);
     setExpiresAt(null);
     setRemainingSeconds(0);
     setAccounts([]);
+    setQuote(null);
+    setStrategies([]);
+    setQuoteState("loading");
+    setStrategyState("loading");
+    setQuoteError("");
+    setStrategyError("");
+    setLastRefreshed(null);
     setPassword("");
     setCurrentPassword("");
     setNewPassword("");
@@ -61,9 +181,17 @@ function App() {
   const authenticatedFetch = useCallback(
     async (url: string, init: RequestInit = {}): Promise<Response> => {
       const activeToken = tokenRef.current;
+      const activeExpiry = expiryRef.current;
 
       if (!activeToken) {
         throw new Error("Your session is no longer active. Please sign in again.");
+      }
+
+      if (activeExpiry === null || Date.now() >= activeExpiry) {
+        if (tokenRef.current === activeToken) {
+          endSession("Your session has expired. Please sign in again.");
+        }
+        throw new Error("Your session has expired. Please sign in again.");
       }
 
       const response = await fetch(url, {
@@ -75,6 +203,17 @@ function App() {
         credentials: "same-origin",
       });
 
+      if (tokenRef.current !== activeToken) {
+        throw new Error("Your session changed while the request was in progress.");
+      }
+
+      const currentExpiry = expiryRef.current;
+
+      if (currentExpiry === null || Date.now() >= currentExpiry) {
+        endSession("Your session has expired. Please sign in again.");
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
       if (response.status === 401) {
         endSession("Your session is no longer valid. Please sign in again.");
         throw new Error("Your session has expired or been revoked.");
@@ -84,6 +223,113 @@ function App() {
     },
     [endSession],
   );
+
+  const loadDashboardData = useCallback(async () => {
+    const activeToken = tokenRef.current;
+    if (!activeToken) return;
+
+    const requestId = ++dashboardRequestIdRef.current;
+
+    setRefreshing(true);
+    setQuoteState("loading");
+    setStrategyState("loading");
+    setQuoteError("");
+    setStrategyError("");
+
+    const quoteRequest = async () => {
+      const response = await authenticatedFetch(
+        "/api/v1/market-data/quotes/latest?instrument=XAUUSD&source=mt5",
+      );
+
+      if (!response.ok) {
+        throw new Error(`Market data request failed (HTTP ${response.status}).`);
+      }
+
+      const data: unknown = await response.json();
+
+      if (data !== null && !isValidMarketQuote(data)) {
+        throw new Error("The market data response was invalid.");
+      }
+
+
+      return data;
+    };
+
+    const strategyRequest = async () => {
+      const response = await authenticatedFetch("/api/v1/strategies");
+
+      if (!response.ok) {
+        throw new Error(`Strategy request failed (HTTP ${response.status}).`);
+      }
+
+      const data: unknown = await response.json();
+
+      if (!Array.isArray(data) || !data.every(isValidStrategy)) {
+        throw new Error("The strategy response was invalid.");
+      }
+
+      return data;
+    };
+
+    const [quoteResult, strategyResult] = await Promise.allSettled([
+      quoteRequest(),
+      strategyRequest(),
+    ]);
+
+    if (
+      tokenRef.current !== activeToken ||
+      dashboardRequestIdRef.current !== requestId
+    ) {
+      return;
+    }
+
+    if (quoteResult.status === "fulfilled") {
+      setQuote(quoteResult.value);
+      setQuoteState("ready");
+    } else {
+      setQuote(null);
+      setQuoteState("unavailable");
+      setQuoteError(
+        quoteResult.reason instanceof Error
+          ? quoteResult.reason.message
+          : "Market data is currently unavailable.",
+      );
+    }
+
+    if (strategyResult.status === "fulfilled") {
+      setStrategies(strategyResult.value);
+      setStrategyState("ready");
+    } else {
+      setStrategies([]);
+      setStrategyState("unavailable");
+      setStrategyError(
+        strategyResult.reason instanceof Error
+          ? strategyResult.reason.message
+          : "Strategy data is currently unavailable.",
+      );
+    }
+
+    setLastRefreshed(Date.now());
+    setRefreshing(false);
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    if (!token) return;
+
+    let cancelled = false;
+
+    const run = async () => {
+      await loadDashboardData();
+      if (cancelled) return;
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+      dashboardRequestIdRef.current += 1;
+    };
+  }, [token, loadDashboardData]);
 
   useEffect(() => {
     if (!token || !expiresAt) return;
@@ -98,7 +344,6 @@ function App() {
     };
 
     updateCountdown();
-
     const interval = window.setInterval(updateCountdown, 1000);
 
     return () => window.clearInterval(interval);
@@ -124,12 +369,15 @@ function App() {
         throw new Error("Authentication service unavailable. Please try again.");
       }
 
-      const data = (await response.json()) as LoginResponse;
+      const data: unknown = await response.json();
 
       if (
-        !data.access_token ||
+        !isRecord(data) ||
+        typeof data.access_token !== "string" ||
+        data.access_token.trim() === "" ||
         typeof data.token_type !== "string" ||
         data.token_type.toLowerCase() !== "bearer" ||
+        typeof data.expires_in !== "number" ||
         !Number.isFinite(data.expires_in) ||
         data.expires_in <= 0
       ) {
@@ -149,9 +397,9 @@ function App() {
         throw new Error("Signed in, but account data could not be loaded.");
       }
 
-      const accountData = (await accountResponse.json()) as Account[];
+      const accountData: unknown = await accountResponse.json();
 
-      if (!Array.isArray(accountData)) {
+      if (!Array.isArray(accountData) || !accountData.every(isValidAccount)) {
         throw new Error("Unexpected account data received from the server.");
       }
 
@@ -205,23 +453,27 @@ function App() {
       });
 
       if (!response.ok) {
-        if (response.status === 400) {
-          throw new Error("Your current password is incorrect.");
-        }
-        if (response.status === 409) {
-          throw new Error("Your credentials changed. Please sign in again.");
-        }
-        if (response.status === 422) {
-          throw new Error("The new password does not meet the security requirements.");
-        }
+        if (response.status === 400) throw new Error("Your current password is incorrect.");
+        if (response.status === 409) throw new Error("Your credentials changed. Please sign in again.");
+        if (response.status === 422) throw new Error("The new password does not meet the security requirements.");
         throw new Error("Password change failed. Please try again.");
       }
 
-      const data = (await response.json()) as PasswordChangeResponse;
-
+      // The server has confirmed success. End the old client session
+      // before parsing the response body because the server may already
+      // have invalidated the current token.
       endSession();
       setUsername("");
-      setNotice(data.detail || "Password changed. Please sign in with your new password.");
+
+      let detail = "";
+      try {
+        const data = (await response.json()) as PasswordChangeResponse;
+        detail = typeof data?.detail === "string" ? data.detail : "";
+      } catch {
+        // A malformed or empty success body must not preserve the old session.
+      }
+
+      setNotice(detail || "Password changed. Please sign in with your new password.");
     } catch (err) {
       if (tokenRef.current) {
         setPasswordError(
@@ -243,6 +495,12 @@ function App() {
   if (token) {
     const minutes = Math.floor(remainingSeconds / 60);
     const seconds = remainingSeconds % 60;
+    const spread =
+      quote && Number.isFinite(Number(quote.ask) - Number(quote.bid))
+        ? Number(quote.ask) - Number(quote.bid)
+        : null;
+
+    const activeStrategies = strategies.filter((item) => item.status === "active").length;
 
     return (
       <main className="app-shell">
@@ -259,49 +517,164 @@ function App() {
             <span className="session-countdown" aria-live="off">
               {minutes}:{String(seconds).padStart(2, "0")}
             </span>
-            <button className="logout-button" onClick={handleLogout}>
-              Sign out
-            </button>
+            <button className="logout-button" onClick={handleLogout}>Sign out</button>
           </div>
         </header>
 
         <section className="dashboard-content">
           <div className="welcome-block">
             <span className="eyebrow">PRIVATE TRADING ENVIRONMENT</span>
-            <h1>Trading overview</h1>
-            <p>Your authenticated workspace is ready.</p>
+            <div className="dashboard-heading-row">
+              <div>
+                <h1>Trading overview</h1>
+                <p>Your authenticated workspace and system data at a glance.</p>
+              </div>
+              <button
+                className="secondary-button refresh-button"
+                type="button"
+                onClick={() => void loadDashboardData()}
+                disabled={refreshing}
+              >
+                {refreshing ? "Refreshing..." : "Refresh data"}
+              </button>
+            </div>
           </div>
 
           <div className="status-grid">
             <article className="status-card">
               <span className="card-label">PORTFOLIO ACCOUNTS</span>
               <strong className="card-value">{accounts.length}</strong>
-              <span className="card-description">Configured accounts</span>
+              <span className="card-description">Configured portfolio accounts</span>
             </article>
-
             <article className="status-card">
-              <span className="card-label">AUTHENTICATION</span>
-              <strong className="card-value positive">Verified</strong>
-              <span className="card-description">Administrator session</span>
+              <span className="card-label">ACTIVE STRATEGIES</span>
+              <strong className="card-value">{strategyState === "ready" ? activeStrategies : "—"}</strong>
+              <span className="card-description">
+                {strategyState === "ready" ? `${strategies.length} strategies registered` : "Strategy data not confirmed"}
+              </span>
             </article>
-
             <article className="status-card">
               <span className="card-label">TRADING ENGINE</span>
               <strong className="card-value">Inactive</strong>
-              <span className="card-description">No automated trading enabled</span>
+              <span className="card-description">Broker order execution is not enabled</span>
             </article>
           </div>
 
+          <section className="data-grid" aria-label="Trading data">
+            <article className="data-panel market-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="eyebrow">MARKET DATA</span>
+                  <h2>XAU / USD</h2>
+                </div>
+                <span className="data-source">SOURCE: MT5</span>
+              </div>
+
+              {quoteState === "loading" && <p className="panel-message">Loading latest stored quote...</p>}
+              {quoteState === "unavailable" && (
+                <p className="panel-message panel-error" role="status">
+                  {quoteError || "Market quote unavailable."}
+                </p>
+              )}
+              {quoteState === "ready" && !quote && (
+                <p className="panel-message">No stored XAUUSD quote is available.</p>
+              )}
+              {quoteState === "ready" && quote && (
+                <>
+                  <div className="quote-values">
+                    <div>
+                      <span className="quote-label">BID</span>
+                      <strong>{formatPrice(quote.bid)}</strong>
+                    </div>
+                    <div>
+                      <span className="quote-label">ASK</span>
+                      <strong>{formatPrice(quote.ask)}</strong>
+                    </div>
+                  </div>
+                  <div className="quote-meta">
+                    <span>Spread: {spread === null ? "—" : formatPrice(spread)}</span>
+                    <span>Source: {quote.source}</span>
+                  </div>
+                  <p className="quote-timestamp">Stored timestamp: {formatTimestamp(quote.timestamp)}</p>
+                </>
+              )}
+              <p className="panel-footnote">Latest stored quote — not a guaranteed live price or executable trading price.</p>
+            </article>
+
+            <article className="data-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="eyebrow">PORTFOLIO</span>
+                  <h2>Accounts</h2>
+                </div>
+                <span className="panel-count">{accounts.length}</span>
+              </div>
+              {accounts.length === 0 ? (
+                <p className="panel-message">No portfolio accounts are configured.</p>
+              ) : (
+                <ul className="account-list">
+                  {accounts.map((account) => (
+                    <li key={account.id}>
+                      <span className="account-avatar">{account.name.trim().charAt(0).toUpperCase() || "A"}</span>
+                      <span className="account-details">
+                        <strong>{account.name}</strong>
+                        <small>Account #{account.id}</small>
+                      </span>
+                      <span className="account-currency">{account.currency}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="panel-footnote">Account configuration only. Balances and open positions are not displayed here.</p>
+            </article>
+
+            <article className="data-panel strategy-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="eyebrow">STRATEGY MANAGEMENT</span>
+                  <h2>Registered strategies</h2>
+                </div>
+                <span className="panel-count">{strategyState === "ready" ? strategies.length : "—"}</span>
+              </div>
+
+              {strategyState === "loading" && <p className="panel-message">Loading strategies...</p>}
+              {strategyState === "unavailable" && (
+                <p className="panel-message panel-error" role="status">
+                  {strategyError || "Strategy data unavailable."}
+                </p>
+              )}
+              {strategyState === "ready" && strategies.length === 0 && (
+                <p className="panel-message">No strategies have been registered.</p>
+              )}
+              {strategyState === "ready" && strategies.length > 0 && (
+                <ul className="strategy-list">
+                  {strategies.map((strategy) => (
+                    <li key={strategy.id}>
+                      <span className="strategy-details">
+                        <strong>{strategy.name}</strong>
+                        <small>{strategy.description || `Strategy #${strategy.id}`}</small>
+                      </span>
+                      <span className={`strategy-status status-${strategy.status}`}>
+                        {strategy.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="panel-footnote">Strategy registration status does not indicate broker execution.</p>
+            </article>
+          </section>
+
           <section className="workspace-panel">
             <div>
-              <span className="eyebrow">NEXT DEVELOPMENT PHASE</span>
-              <h2>Trading workspace</h2>
+              <span className="eyebrow">EXECUTION STATUS</span>
+              <h2>Trading engine disabled</h2>
               <p>
-                Portfolio analytics, XAU/USD market data, charts and
-                strategy management will be introduced in subsequent stages.
+                Market data and strategy records are available for monitoring.
+                Automated order placement remains disabled.
               </p>
             </div>
-            <div className="workspace-status">FOUNDATION READY</div>
+            <div className="workspace-status">EXECUTION OFF</div>
           </section>
 
           <section className="security-panel">
@@ -337,7 +710,6 @@ function App() {
                   required
                   disabled={passwordLoading}
                 />
-
                 <label htmlFor="new-password">New password</label>
                 <input
                   id="new-password"
@@ -350,7 +722,6 @@ function App() {
                   required
                   disabled={passwordLoading}
                 />
-
                 <label htmlFor="confirm-password">Confirm new password</label>
                 <input
                   id="confirm-password"
@@ -363,21 +734,20 @@ function App() {
                   required
                   disabled={passwordLoading}
                 />
-
                 <p className="password-hint">
                   Use at least 14 characters. Your current session will end after a successful change.
                 </p>
-
-                {passwordError && (
-                  <div className="error-message" role="alert">{passwordError}</div>
-                )}
-
+                {passwordError && <div className="error-message" role="alert">{passwordError}</div>}
                 <button className="login-button password-submit" type="submit" disabled={passwordLoading}>
                   {passwordLoading ? "Updating password..." : "Update password"}
                 </button>
               </form>
             )}
+            {passwordNotice && <div className="success-message" role="status">{passwordNotice}</div>}
           </section>
+          {lastRefreshed !== null && (
+            <p className="last-refreshed">Dashboard data checked: {new Date(lastRefreshed).toLocaleTimeString()}</p>
+          )}
         </section>
 
         <footer className="app-footer">
@@ -396,7 +766,6 @@ function App() {
             <span className="brand-mark">X</span>
             <span>XAU<span className="brand-light">TRADING</span></span>
           </a>
-
           <div className="visual-message">
             <span className="eyebrow">PRECISION · DISCIPLINE · CONTROL</span>
             <h1>Trade with<br />clarity.</h1>
@@ -405,7 +774,6 @@ function App() {
               market intelligence and disciplined trading.
             </p>
           </div>
-
           <div className="visual-bottom">
             <span className="visual-line" />
             <span>PRIVATE TRADING INFRASTRUCTURE</span>
@@ -419,15 +787,10 @@ function App() {
             <span className="brand-mark">X</span>
             <span>XAU<span className="brand-light">TRADING</span></span>
           </div>
-
           <span className="eyebrow">ADMINISTRATOR ACCESS</span>
           <h2>Welcome back</h2>
-          <p className="login-subtitle">
-            Sign in to access your private trading workspace.
-          </p>
-
+          <p className="login-subtitle">Sign in to access your private trading workspace.</p>
           {notice && <div className="success-message" role="status">{notice}</div>}
-
           <form onSubmit={handleLogin} className="login-form">
             <label htmlFor="username">Username</label>
             <input
@@ -442,7 +805,6 @@ function App() {
               required
               disabled={loading}
             />
-
             <label htmlFor="password">Password</label>
             <div className="password-wrapper">
               <input
@@ -466,9 +828,7 @@ function App() {
                 {showPassword ? "HIDE" : "SHOW"}
               </button>
             </div>
-
             {error && <div className="error-message" role="alert">{error}</div>}
-
             <button
               className="login-button"
               type="submit"
@@ -478,7 +838,6 @@ function App() {
               {!loading && <span aria-hidden="true">→</span>}
             </button>
           </form>
-
           <div className="security-note">
             <span className="security-icon">◇</span>
             <span>
@@ -487,7 +846,6 @@ function App() {
             </span>
           </div>
         </div>
-
         <footer className="login-footer">
           XAU TRADING PLATFORM <span>·</span> PRIVATE INSTALLATION
         </footer>

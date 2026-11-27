@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -108,10 +108,14 @@ class MarketQuoteTests(unittest.TestCase):
                     self.make_quote(source=source)
 
     def test_rejects_invalid_sequence(self):
-        for sequence in (0, -1, True, 1.5):
+        for sequence in (0, -1, True, 1.5, 2**63):
             with self.subTest(sequence=sequence):
                 with self.assertRaises(ValueError):
                     self.make_quote(sequence=sequence)
+
+    def test_accepts_maximum_bigint_sequence(self):
+        quote = self.make_quote(sequence=2**63 - 1)
+        self.assertEqual(quote.sequence, 2**63 - 1)
 
 
 class QuoteFreshnessTests(unittest.TestCase):

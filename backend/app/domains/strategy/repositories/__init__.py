@@ -11,7 +11,14 @@ from app.domains.strategy.repositories.strategy_version_repository import (
     list_strategy_versions,
 )
 
+from app.domains.strategy.repositories.signal_repository import (
+    create_signal_if_absent,
+    list_strategy_signals,
+)
+
 __all__ = [
+    "create_signal_if_absent",
+    "list_strategy_signals",
     "create_strategy",
     "get_strategy",
     "get_strategy_for_update",

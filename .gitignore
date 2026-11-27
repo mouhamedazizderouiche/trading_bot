@@ -24,6 +24,8 @@ build/
 .vite/
 *.tsbuildinfo
 npm-debug.log*
+/frontend_backup_*/
+/frontend/backup_validation_*/
 
 # IDE
 .idea/
@@ -40,3 +42,12 @@ logs/
 
 # Local database backups and working snapshots
 backups/
+
+# Local backups
+*.bak
+*.bak-*
+*.backup-*
+*.pre-*.bak
+*.before_*.bak
+
+

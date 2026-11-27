@@ -4,6 +4,8 @@
     StrategyStatusUpdate,
     StrategyVersionCreate,
     StrategyVersionRead,
+    StrategySignalEvaluate,
+    StrategySignalRead,
 )
 
 __all__ = [
@@ -12,4 +14,6 @@ __all__ = [
     "StrategyStatusUpdate",
     "StrategyVersionCreate",
     "StrategyVersionRead",
+    "StrategySignalEvaluate",
+    "StrategySignalRead",
 ]

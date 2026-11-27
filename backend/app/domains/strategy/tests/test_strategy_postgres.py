@@ -94,7 +94,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument=" xauusd ",
                     timeframe="M15",
-                    configuration={"period": 14},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 5,
+                        "slow_period": 20,
+                    },
                 )
                 self.assertEqual(first.version, 1)
                 self.assertEqual(first.instrument, "XAUUSD")
@@ -106,7 +110,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument="XAUUSD",
                     timeframe="H1",
-                    configuration={"period": 20},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 10,
+                        "slow_period": 30,
+                    },
                 )
                 self.assertEqual(second.version, 2)
 
@@ -116,8 +124,15 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                 strategy_id=self.strategy_id,
             )
             self.assertEqual([v.version for v in versions], [2, 1])
-            self.assertEqual(versions[1].timeframe, "M15")
-            self.assertEqual(versions[1].configuration, {"period": 14})
+            self.assertEqual(versions[1].timeframe, "15m")
+            self.assertEqual(
+                versions[1].configuration,
+                {
+                    "type": "moving_average_crossover",
+                    "fast_period": 5,
+                    "slow_period": 20,
+                },
+            )
 
     async def test_exact_version_lookup(self):
         async with TestSession() as session:
@@ -127,7 +142,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument="XAUUSD",
                     timeframe="M5",
-                    configuration={"enabled": True},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 2,
+                        "slow_period": 5,
+                    },
                 )
 
         async with TestSession() as session:
@@ -137,7 +156,14 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                 version=1,
             )
             self.assertEqual(version.version, 1)
-            self.assertEqual(version.configuration, {"enabled": True})
+            self.assertEqual(
+                version.configuration,
+                {
+                    "type": "moving_average_crossover",
+                    "fast_period": 2,
+                    "slow_period": 5,
+                },
+            )
 
     async def test_invalid_configuration_is_rejected(self):
         invalid_configurations = [
@@ -145,6 +171,39 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
             "not-an-object",
             {"value": float("nan")},
             {"value": object()},
+            {},
+            {"type": "unsupported", "fast_period": 2, "slow_period": 5},
+            {
+                "type": "moving_average_crossover",
+                "fast_period": True,
+                "slow_period": 5,
+            },
+            {
+                "type": "moving_average_crossover",
+                "fast_period": 2.0,
+                "slow_period": 5,
+            },
+            {
+                "type": "moving_average_crossover",
+                "fast_period": 5,
+                "slow_period": 5,
+            },
+            {
+                "type": "moving_average_crossover",
+                "fast_period": 0,
+                "slow_period": 5,
+            },
+            {
+                "type": "moving_average_crossover",
+                "fast_period": 2,
+                "slow_period": 10001,
+            },
+            {
+                "type": "moving_average_crossover",
+                "fast_period": 2,
+                "slow_period": 5,
+                "unexpected": True,
+            },
         ]
 
         for configuration in invalid_configurations:
@@ -168,7 +227,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument="XAU/USD",
                     timeframe="M5",
-                    configuration={},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 2,
+                        "slow_period": 5,
+                    },
                 )
 
     async def test_archived_strategy_rejects_new_versions(self):
@@ -188,7 +251,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                         strategy_id=self.strategy_id,
                         instrument="XAUUSD",
                         timeframe="M5",
-                        configuration={},
+                        configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 2,
+                        "slow_period": 5,
+                    },
                     )
 
     async def test_status_normalization(self):
@@ -210,7 +277,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                         strategy_id=self.strategy_id,
                         instrument="XAUUSD",
                         timeframe=timeframe,
-                        configuration={"source": timeframe},
+                        configuration={
+                            "type": "moving_average_crossover",
+                            "fast_period": 2,
+                            "slow_period": 5,
+                        },
                     )
                     return version.version
 
@@ -238,7 +309,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument="XAUUSD",
                     timeframe="M5",
-                    configuration={"immutable": True},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 2,
+                        "slow_period": 5,
+                    },
                 )
                 version_id = version.id
 
@@ -248,14 +323,14 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     await session.execute(
                         text(
                             "UPDATE strategy_versions "
-                            "SET timeframe = 'H1' WHERE id = :id"
+                            "SET timeframe = '1h' WHERE id = :id"
                         ),
                         {"id": version_id},
                     )
 
         async with TestSession() as session:
             persisted = await session.get(StrategyVersion, version_id)
-            self.assertEqual(persisted.timeframe, "M5")
+            self.assertEqual(persisted.timeframe, "5m")
 
     async def test_database_blocks_version_delete(self):
         async with TestSession() as session:
@@ -265,7 +340,11 @@ class PostgreSQLStrategyTests(unittest.IsolatedAsyncioTestCase):
                     strategy_id=self.strategy_id,
                     instrument="XAUUSD",
                     timeframe="M5",
-                    configuration={"immutable": True},
+                    configuration={
+                        "type": "moving_average_crossover",
+                        "fast_period": 2,
+                        "slow_period": 5,
+                    },
                 )
                 version_id = version.id
 

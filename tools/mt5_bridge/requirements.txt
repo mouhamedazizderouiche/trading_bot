@@ -1,0 +1,2 @@
+﻿tzdata>=2025.2
+MetaTrader5==5.0.6231

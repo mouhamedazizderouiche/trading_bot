@@ -1,4 +1,4 @@
-﻿import re
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -70,5 +70,11 @@ class MarketQuote:
             raise ValueError("Source must be a valid non-empty identifier")
 
         if self.sequence is not None:
-            if type(self.sequence) is not int or self.sequence < 1:
-                raise ValueError("Sequence must be a positive integer")
+            if (
+                type(self.sequence) is not int
+                or self.sequence < 1
+                or self.sequence > 2**63 - 1
+            ):
+                raise ValueError(
+                    "Sequence must be a positive signed 64-bit integer"
+                )

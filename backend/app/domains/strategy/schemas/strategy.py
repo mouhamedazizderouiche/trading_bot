@@ -1,5 +1,6 @@
 ﻿from typing import Any
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,4 +46,28 @@ class StrategyVersionRead(BaseModel):
     instrument: str
     timeframe: str
     configuration: dict[str, Any]
+    created_at: datetime
+
+
+class StrategySignalEvaluate(BaseModel):
+    source: str = Field(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_.:-]{1,64}$",
+    )
+
+
+class StrategySignalRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    strategy_version_id: int
+    candle_id: int
+    action: str
+    fast_sma: Decimal
+    slow_sma: Decimal
+    previous_fast_sma: Decimal
+    previous_slow_sma: Decimal
+    evaluated_at: datetime
+    reason: str
     created_at: datetime

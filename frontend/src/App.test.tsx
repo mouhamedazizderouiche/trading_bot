@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -34,6 +34,11 @@ async function submitLogin() {
   });
 }
 
+function mockDashboardResponses() {
+  mockFetch
+    .mockResolvedValueOnce(jsonResponse(null))
+    .mockResolvedValueOnce(jsonResponse([]));
+}
 beforeEach(() => {
   mockFetch.mockReset();
   vi.stubGlobal("fetch", mockFetch);
@@ -58,10 +63,12 @@ describe("Authentication", () => {
       )
       .mockResolvedValueOnce(
         jsonResponse([
-          { id: 1, name: "Primary Portfolio", currency: "USD" },
-          { id: 2, name: "Secondary Portfolio", currency: "USD" },
+          { id: 1, name: "Primary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
+          { id: 2, name: "Secondary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
         ]),
       );
+
+    mockDashboardResponses();
 
     const localStorageSpy = vi.spyOn(Storage.prototype, "setItem");
 
@@ -72,7 +79,7 @@ describe("Authentication", () => {
     expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
     expect(screen.getByText("2", { selector: "strong" })).toBeTruthy();
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(4);
 
     const accountsRequest = mockFetch.mock.calls[1];
     const accountHeaders = new Headers(accountsRequest?.[1]?.headers);
@@ -80,6 +87,14 @@ describe("Authentication", () => {
     expect(accountHeaders.get("Authorization")).toBe(
       "Bearer test-access-token",
     );
+
+    expect(mockFetch.mock.calls[2]?.[0]).toContain("/market-data/quotes/latest");
+    expect(mockFetch.mock.calls[3]?.[0]).toBe("/api/v1/strategies");
+
+    for (const request of mockFetch.mock.calls.slice(2, 4)) {
+      const headers = new Headers(request[1]?.headers);
+      expect(headers.get("Authorization")).toBe("Bearer test-access-token");
+    }
 
     expect(localStorageSpy).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
@@ -114,9 +129,11 @@ describe("Authentication", () => {
       )
       .mockResolvedValueOnce(
         jsonResponse([
-          { id: 1, name: "Primary Portfolio", currency: "USD" },
+          { id: 1, name: "Primary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
         ]),
       );
+
+    mockDashboardResponses();
 
     render(<App />);
     await submitLogin();
@@ -141,9 +158,11 @@ describe("Authentication", () => {
       )
       .mockResolvedValueOnce(
         jsonResponse([
-          { id: 1, name: "Primary Portfolio", currency: "USD" },
+          { id: 1, name: "Primary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
         ]),
       )
+      .mockResolvedValueOnce(jsonResponse(null))
+      .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(
         jsonResponse({ detail: "Unauthorized" }, 401),
       );
@@ -182,7 +201,7 @@ describe("Authentication", () => {
       "Your session is no longer valid. Please sign in again.",
     );
 
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
   });
 
   it("rejects malformed login responses without creating a session", async () => {
@@ -207,6 +226,163 @@ describe("Authentication", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects malformed account data without creating a session", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          access_token: "test-access-token",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse([null]));
+
+    render(<App />);
+    await submitLogin();
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Unexpected account data received from the server.",
+    );
+    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks malformed market data unavailable without disabling strategies", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          access_token: "test-access-token",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 1,
+          instrument: "XAUUSD",
+          bid: "0",
+          ask: "3901.00",
+          timestamp: "2026-11-13T12:00:00Z",
+          source: "mt5",
+          sequence: null,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse([]));
+
+    render(<App />);
+    await submitLogin();
+
+    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(
+      await screen.findByText("The market data response was invalid."),
+    ).toBeTruthy();
+    expect(screen.getByText("No strategies have been registered.")).toBeTruthy();
+    expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
+  });
+
+  it("marks malformed strategy data unavailable without disabling market data", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          access_token: "test-access-token",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse(null))
+      .mockResolvedValueOnce(
+        jsonResponse([
+          {
+            id: 1,
+            name: "Malformed strategy",
+            description: null,
+            status: "active",
+            created_at: "not-a-timestamp",
+            updated_at: "2026-11-13T12:00:00Z",
+          },
+        ]),
+      );
+
+    render(<App />);
+    await submitLogin();
+
+    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(
+      await screen.findByText("The strategy response was invalid."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("No stored XAUUSD quote is available."),
+    ).toBeTruthy();
+    expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
+  });
+
+  it("ends the session after password change even when the success body is malformed", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          access_token: "test-access-token",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse([
+          {
+            id: 1,
+            name: "Primary Portfolio",
+            currency: "USD",
+            created_at: "2026-11-13T12:00:00Z",
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(jsonResponse(null))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(
+        new Response("not-json", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    render(<App />);
+    await submitLogin();
+
+    expect(await screen.findByText("Trading overview")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change password" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "Current-Password-123!" },
+    });
+
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "New-Strong-Password-456!" },
+    });
+
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: "New-Strong-Password-456!" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Update password" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Password changed. Please sign in with your new password.",
+      ),
+    ).toBeTruthy();
+
+    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
+    expect(screen.queryByText("Trading overview")).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+  });
   it("expires automatically when the access token lifetime ends", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-11T03:00:00Z"));
@@ -220,6 +396,8 @@ describe("Authentication", () => {
         }),
       )
       .mockResolvedValueOnce(jsonResponse([]));
+
+    mockDashboardResponses();
 
     render(<App />);
     await submitLogin();
@@ -238,3 +416,4 @@ describe("Authentication", () => {
       "Your session has expired. Please sign in again.",
     );
   });});
+

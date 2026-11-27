@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile
     restart: "no"
     env_file:
-      - .env.production
+      - .env.production.migrate
     environment:
       APP_ENV: production
     command: ["alembic", "upgrade", "head"]
@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
     init: true
     env_file:
-      - .env.production
+      - .env.production.app
     environment:
       APP_ENV: production
     depends_on:

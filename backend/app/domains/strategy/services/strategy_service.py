@@ -1,10 +1,13 @@
-import json
 import re
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.strategy.models import Strategy, StrategyVersion
+from app.domains.strategy.services.configuration import (
+    StrategyConfigurationError,
+    validate_strategy_configuration,
+)
 from app.domains.strategy.repositories import (
     create_strategy as repository_create_strategy,
     create_strategy_version as repository_create_strategy_version,
@@ -19,6 +22,19 @@ from app.domains.strategy.repositories import (
 
 MAX_STRATEGY_ID = 2_147_483_647
 VALID_STATUSES = {"draft", "active", "paused", "archived"}
+
+TIMEFRAME_ALIASES = {
+    "M1": "1m",
+    "M5": "5m",
+    "M15": "15m",
+    "M30": "30m",
+    "H1": "1h",
+    "H4": "4h",
+    "D1": "1d",
+}
+SUPPORTED_TIMEFRAMES = frozenset({
+    "1m", "5m", "15m", "30m", "1h", "4h", "1d",
+})
 
 
 class StrategyValidationError(ValueError):
@@ -90,27 +106,26 @@ def _normalize_timeframe(timeframe: str) -> str:
     if not isinstance(timeframe, str):
         raise StrategyValidationError("Timeframe must be a string")
 
-    normalized = timeframe.strip()
-    if not normalized or len(normalized) > 20:
-        raise StrategyValidationError(
-            "Timeframe must contain between 1 and 20 characters"
-        )
+    value = timeframe.strip()
+
+    if not value or len(value) > 20:
+        raise StrategyValidationError("Timeframe is invalid")
+
+    normalized = TIMEFRAME_ALIASES.get(value.upper(), value.lower())
+
+    if normalized not in SUPPORTED_TIMEFRAMES:
+        raise StrategyValidationError("Unsupported candle timeframe")
 
     return normalized
 
 
-def _validate_configuration(configuration: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(configuration, dict):
-        raise StrategyValidationError("Configuration must be a JSON object")
-
+def _validate_configuration(
+    configuration: dict[str, Any],
+) -> dict[str, Any]:
     try:
-        json.dumps(configuration, allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise StrategyValidationError(
-            "Configuration must contain valid JSON values"
-        ) from exc
-
-    return configuration
+        return validate_strategy_configuration(configuration)
+    except StrategyConfigurationError as exc:
+        raise StrategyValidationError(str(exc)) from exc
 
 
 async def create_strategy(
