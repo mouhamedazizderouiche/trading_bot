@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import MetaTrader5 as mt5
 
-from broker_time import mt5_server_epoch_to_utc
+from mt5_time import mt5_epoch_ms_to_utc
 
 
 logging.basicConfig(
@@ -139,9 +139,7 @@ def initialize_terminal():
 
 
 def send_quote(tick):
-    timestamp = mt5_server_epoch_to_utc(
-        int(tick.time_msc),
-    )
+    timestamp = mt5_epoch_ms_to_utc(int(tick.time_msc))
 
     payload = {
         "instrument": INSTRUMENT,
@@ -258,10 +256,7 @@ def is_pending_tick_fresh(
 
     reference = now_utc or datetime.now(timezone.utc)
 
-    timestamp = mt5_server_epoch_to_utc(
-        int(tick.time_msc),
-        now_utc=reference,
-    )
+    timestamp = mt5_epoch_ms_to_utc(int(tick.time_msc))
 
     age_seconds = (
         reference.astimezone(timezone.utc) - timestamp

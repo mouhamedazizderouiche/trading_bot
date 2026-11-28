@@ -29,8 +29,7 @@ class BridgeTransportTests(unittest.TestCase):
                          "http://127.0.0.1:8000/test"),
             patch.object(bridge, "INSTRUMENT", "XAUUSD"),
             patch.object(bridge, "SOURCE", "mt5"),
-            patch.object(bridge, "mt5_server_epoch_to_utc",
-                         return_value=self.timestamp),
+
         ]
 
         for item in self.patches:
@@ -188,7 +187,7 @@ class BridgeTransportTests(unittest.TestCase):
             )
         )
 
-    def test_pending_tick_is_rejected_when_broker_timestamp_is_stale(self):
+    def test_pending_tick_is_rejected_when_mt5_timestamp_is_stale(self):
         now = self.timestamp + timedelta(seconds=4)
 
         self.assertFalse(
