@@ -1,4 +1,5 @@
 ﻿import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import StrategyWorkspace from "./StrategyWorkspace";
 
 type LoginResponse = {
   access_token: string;
@@ -40,6 +41,73 @@ type PanelState = "loading" | "ready" | "unavailable";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const AUTH_SESSION_KEY = "xau-trading-session-v1";
+
+type StoredAuthSession = {
+  accessToken: string;
+  expiresAt: number;
+};
+
+function readStoredAuthSession(): StoredAuthSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+
+    const value: unknown = JSON.parse(raw);
+
+    if (
+      !isRecord(value) ||
+      typeof value.accessToken !== "string" ||
+      value.accessToken.trim() === "" ||
+      typeof value.expiresAt !== "number" ||
+      !Number.isFinite(value.expiresAt) ||
+      value.expiresAt <= Date.now()
+    ) {
+      window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+      return null;
+    }
+
+    return {
+      accessToken: value.accessToken,
+      expiresAt: value.expiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAuthSession(
+  accessToken: string,
+  expiresAt: number,
+): boolean {
+  try {
+    window.sessionStorage.setItem(
+      AUTH_SESSION_KEY,
+      JSON.stringify({ accessToken, expiresAt }),
+    );
+
+    const stored = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!stored) return false;
+
+    const parsed: unknown = JSON.parse(stored);
+    return (
+      isRecord(parsed) &&
+      parsed.accessToken === accessToken &&
+      parsed.expiresAt === expiresAt
+    );
+  } catch {
+    return false;
+  }
+}
+
+function clearStoredAuthSession(): void {
+  try {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {
+    // The in-memory session is still cleared if storage is unavailable.
+  }
 }
 
 function isValidTimestamp(value: unknown): value is string {
@@ -118,9 +186,14 @@ function formatTimestamp(value: string): string {
 }
 
 function App() {
+  const [initialSession] = useState<StoredAuthSession | null>(
+    () => readStoredAuthSession(),
+  );
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(
+    () => initialSession?.accessToken ?? null,
+  );
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [quote, setQuote] = useState<MarketQuote | null>(null);
   const [strategies, setStrategies] = useState<Strategy[]>([]);
@@ -131,7 +204,9 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState<number | null>(null);
 
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number | null>(
+    () => initialSession?.expiresAt ?? null,
+  );
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -146,11 +221,12 @@ function App() {
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
 
-  const tokenRef = useRef<string | null>(null);
-  const expiryRef = useRef<number | null>(null);
+  const tokenRef = useRef<string | null>(initialSession?.accessToken ?? null);
+  const expiryRef = useRef<number | null>(initialSession?.expiresAt ?? null);
   const dashboardRequestIdRef = useRef(0);
 
   const endSession = useCallback((message = "") => {
+    clearStoredAuthSession();
     tokenRef.current = null;
     expiryRef.current = null;
     dashboardRequestIdRef.current += 1;
@@ -404,6 +480,7 @@ function App() {
       }
 
       const expiry = Date.now() + data.expires_in * 1000;
+      writeStoredAuthSession(data.access_token, expiry);
 
       tokenRef.current = data.access_token;
       expiryRef.current = expiry;
@@ -627,43 +704,15 @@ function App() {
               )}
               <p className="panel-footnote">Account configuration only. Balances and open positions are not displayed here.</p>
             </article>
+</section>
 
-            <article className="data-panel strategy-panel">
-              <div className="panel-heading">
-                <div>
-                  <span className="eyebrow">STRATEGY MANAGEMENT</span>
-                  <h2>Registered strategies</h2>
-                </div>
-                <span className="panel-count">{strategyState === "ready" ? strategies.length : "—"}</span>
-              </div>
-
-              {strategyState === "loading" && <p className="panel-message">Loading strategies...</p>}
-              {strategyState === "unavailable" && (
-                <p className="panel-message panel-error" role="status">
-                  {strategyError || "Strategy data unavailable."}
-                </p>
-              )}
-              {strategyState === "ready" && strategies.length === 0 && (
-                <p className="panel-message">No strategies have been registered.</p>
-              )}
-              {strategyState === "ready" && strategies.length > 0 && (
-                <ul className="strategy-list">
-                  {strategies.map((strategy) => (
-                    <li key={strategy.id}>
-                      <span className="strategy-details">
-                        <strong>{strategy.name}</strong>
-                        <small>{strategy.description || `Strategy #${strategy.id}`}</small>
-                      </span>
-                      <span className={`strategy-status status-${strategy.status}`}>
-                        {strategy.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="panel-footnote">Strategy registration status does not indicate broker execution.</p>
-            </article>
-          </section>
+          <StrategyWorkspace
+            strategies={strategies}
+            strategyState={strategyState}
+            strategyError={strategyError}
+            authenticatedFetch={authenticatedFetch}
+            onStrategiesChanged={loadDashboardData}
+          />
 
           <section className="workspace-panel">
             <div>
@@ -842,7 +891,7 @@ function App() {
             <span className="security-icon">◇</span>
             <span>
               Protected administrator access.
-              Sessions are temporary and held in memory.
+              This tab's session survives refresh and expires automatically.
             </span>
           </div>
         </div>
@@ -855,3 +904,13 @@ function App() {
 }
 
 export default App;
+
+
+
+
+
+
+
+
+
+

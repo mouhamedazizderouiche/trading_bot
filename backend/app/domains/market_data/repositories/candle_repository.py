@@ -1,6 +1,6 @@
 ﻿from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.market_data.models.candle import MarketCandle
@@ -68,6 +68,46 @@ async def get_candle(
     )
 
     return await session.scalar(statement)
+
+
+async def list_candle_sources(
+    session: AsyncSession,
+    *,
+    instrument: str,
+    timeframe: str,
+    min_candles: int = 1,
+) -> list[dict]:
+    """List candle feeds with enough completed records for research evaluation."""
+
+    if type(min_candles) is not int or not 1 <= min_candles <= 10001:
+        raise ValueError("min_candles must be between 1 and 10001")
+
+    statement = (
+        select(
+            MarketCandleRecord.source,
+            func.count(MarketCandleRecord.id).label("candle_count"),
+            func.max(MarketCandleRecord.timestamp).label("latest_candle_at"),
+        )
+        .where(
+            MarketCandleRecord.instrument == instrument,
+            MarketCandleRecord.timeframe == timeframe,
+            MarketCandleRecord.is_complete.is_(True),
+        )
+        .group_by(MarketCandleRecord.source)
+        .having(func.count(MarketCandleRecord.id) >= min_candles)
+        .order_by(MarketCandleRecord.source.asc())
+    )
+
+    result = await session.execute(statement)
+
+    return [
+        {
+            "source": source,
+            "candle_count": int(candle_count),
+            "latest_candle_at": latest_candle_at,
+        }
+        for source, candle_count, latest_candle_at in result.all()
+    ]
 
 
 async def list_candles(

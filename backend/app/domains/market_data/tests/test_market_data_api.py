@@ -92,6 +92,43 @@ class MarketDataAPITests(unittest.IsolatedAsyncioTestCase):
                         self.make_candle(minute),
                     )
 
+    async def test_source_discovery_filters_by_minimum_candle_count(self):
+        await self.insert_candles(3)
+
+        response = await self.client.get(
+            "/api/v1/market-data/sources",
+            params={
+                "instrument": "XAUUSD",
+                "timeframe": "1m",
+                "min_candles": 3,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        source_record = next(
+            (item for item in data if item["source"] == self.source),
+            None,
+        )
+        self.assertIsNotNone(source_record)
+        self.assertEqual(source_record["candle_count"], 3)
+        self.assertIsNotNone(source_record["latest_candle_at"])
+
+        insufficient = await self.client.get(
+            "/api/v1/market-data/sources",
+            params={
+                "instrument": "XAUUSD",
+                "timeframe": "1m",
+                "min_candles": 4,
+            },
+        )
+
+        self.assertEqual(insufficient.status_code, 200)
+        self.assertNotIn(
+            self.source,
+            {item["source"] for item in insufficient.json()},
+        )
+
     def params(self, **overrides):
         values = {
             "instrument": "XAUUSD",

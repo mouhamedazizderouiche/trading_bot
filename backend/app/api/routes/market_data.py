@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_admin
 from app.domains.market_data.repositories.candle_repository import (
     list_candles,
+    list_candle_sources,
     list_latest_candles,
 )
 from app.domains.market_data.repositories.quote_repository import (
@@ -45,6 +46,26 @@ def validate_time_range(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="start must be earlier than end.",
         )
+
+
+@router.get("/sources")
+async def get_candle_sources(
+    instrument: Annotated[
+        str,
+        Query(min_length=3, max_length=20, pattern=r"^[A-Z0-9_]+$"),
+    ],
+    timeframe: Timeframe,
+    min_candles: int = Query(default=1, ge=1, le=10001),
+    session: AsyncSession = Depends(get_db),
+):
+    """Return available completed-candle feeds for a research configuration."""
+
+    return await list_candle_sources(
+        session,
+        instrument=instrument,
+        timeframe=timeframe,
+        min_candles=min_candles,
+    )
 
 
 @router.get("/candles", response_model=list[MarketCandleRead])
