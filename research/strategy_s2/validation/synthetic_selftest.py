@@ -32,41 +32,70 @@ class SelfTestOutcome:
     details: dict
 
 
-def _generate_driftless_random_walk(n_bars: int, seed: int) -> list[Candle]:
-    """Generate driftless M5 random walk across multiple calendar weeks (07:00-17:00 UTC weekdays)."""
+def _generate_driftless_random_walk(n_days: int, seed: int) -> list[Candle]:
+    """Generate realistic driftless M5 random walk across n_days (23h days, 65m daily rollover, 48h weekends).
+
+    Using ~50 trading days (~10 ISO weeks) gives >=150-300 trades per strategy and allows
+    S2-A's H1 EMA(50) to warm up across daily rollovers just like the real M5 dataset.
+    """
     rng = random.Random(seed)
     candles: list[Candle] = []
     price = 2650.00
-    # Start Monday 2025-07-07 07:00 UTC
-    base_epoch = int(datetime(2025, 7, 7, 7, 0, tzinfo=timezone.utc).timestamp())
-    epoch = base_epoch
+    # Start Monday 2025-07-07 01:00 UTC
+    epoch = int(datetime(2025, 7, 7, 1, 0, tzinfo=timezone.utc).timestamp())
     seg = 0
-    for i in range(n_bars):
-        # Advance 14 hours across overnight every 120 bars (10h day) so ISO weeks advance naturally
-        if i > 0 and i % 120 == 0:
-            epoch += 14 * 3600
-            seg += 1
-        step = rng.gauss(0.0, 1.40)
-        o = price
-        c = max(100.0, price + step)
-        wick_up = abs(rng.gauss(0.0, 0.70))
-        wick_dn = abs(rng.gauss(0.0, 0.70))
-        h = max(o, c) + wick_up
-        l = min(o, c) - wick_dn
-        candles.append(
-            Candle(
-                epoch_sec=epoch,
-                timestamp_utc=datetime.fromtimestamp(epoch, tz=timezone.utc),
-                open=Decimal(f"{o:.2f}"),
-                high=Decimal(f"{h:.2f}"),
-                low=Decimal(f"{l:.2f}"),
-                close=Decimal(f"{c:.2f}"),
-                tick_volume=250,
-                segment_id=seg,
+
+    for day in range(n_days):
+        # 21 hours of continuous M5 bars (01:00 -> 21:55 UTC = 252 bars/day)
+        for _ in range(252):
+            step = rng.gauss(0.0, 1.40)
+            o = price
+            c = max(100.0, price + step)
+            wick_up = abs(rng.gauss(0.0, 0.70))
+            wick_dn = abs(rng.gauss(0.0, 0.70))
+            h = max(o, c) + wick_up
+            l = min(o, c) - wick_dn
+            candles.append(
+                Candle(
+                    epoch_sec=epoch,
+                    timestamp_utc=datetime.fromtimestamp(epoch, tz=timezone.utc),
+                    open=Decimal(f"{o:.2f}"),
+                    high=Decimal(f"{h:.2f}"),
+                    low=Decimal(f"{l:.2f}"),
+                    close=Decimal(f"{c:.2f}"),
+                    tick_volume=250,
+                    segment_id=seg,
+                )
             )
-        )
-        price = c
-        epoch += 300
+            price = c
+            epoch += 300
+
+        # End of day at 22:00 UTC: either weekend (Friday -> Monday 01:00) or 65m daily rollover (23:00 -> 01:00 next)
+        dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+        seg += 1
+        if dt.weekday() == 4:  # Friday -> skip to Monday 01:00 UTC (51h weekend)
+            epoch += 51 * 3600
+        else:
+            # Scheduled 65-minute rollover: 21:55 -> 23:00 UTC (delta = 3900s, B2 window), then 23:00..00:55
+            epoch += 3600  # 22:00 -> 23:00 UTC (last bar was 21:55, so delta = 3900s)
+            for _ in range(24):  # 23:00 .. 00:55 UTC
+                step = rng.gauss(0.0, 1.00)
+                o = price
+                c = max(100.0, price + step)
+                candles.append(
+                    Candle(
+                        epoch_sec=epoch,
+                        timestamp_utc=datetime.fromtimestamp(epoch, tz=timezone.utc),
+                        open=Decimal(f"{o:.2f}"),
+                        high=Decimal(f"{max(o, c) + 0.50:.2f}"),
+                        low=Decimal(f"{min(o, c) - 0.50:.2f}"),
+                        close=Decimal(f"{c:.2f}"),
+                        tick_volume=120,
+                        segment_id=seg,
+                    )
+                )
+                price = c
+                epoch += 300
     return candles
 
 
@@ -142,16 +171,18 @@ def run_synthetic_selftest(seeds: tuple[int, ...] = (20261128, 20261202)) -> Sel
     probe_defn = load_library_strategy("s2_c_session_breakout")
 
     for seed in seeds:
-        # (a) Driftless random walk across active strategies
-        rw_candles = _generate_driftless_random_walk(n_bars=2400, seed=seed)
+        # (a) Driftless random walk across active strategies (~50 trading days = ~10 ISO weeks)
+        rw_candles = _generate_driftless_random_walk(n_days=50, seed=seed)
         rw_seed_res: dict = {}
         for sid in ACTIVE_LIBRARY_IDS:
             defn = load_library_strategy(sid)
             sigs = evaluate_strategy_signals(defn, rw_candles)
             trades = simulate_trades(defn, rw_candles, sigs, cm)
             m = compute_metrics(trades, bootstrap_draws=500, seed=seed, trials_counted=3)
-            # On a driftless random walk with costs, block-CI lower bound must NOT claim positive edge
-            no_false_edge = (m.trade_count == 0) or (m.block_ci95_low_r <= Decimal("0"))
+            # On a driftless random walk with costs, block-CI lower bound must NOT claim positive edge and DSR < 0.95
+            no_false_edge = (m.trade_count == 0) or (
+                m.block_ci95_low_r <= Decimal("0") and m.deflated_sharpe_prob < Decimal("0.95")
+            )
             if not no_false_edge:
                 all_ok = False
             rw_seed_res[sid] = {
