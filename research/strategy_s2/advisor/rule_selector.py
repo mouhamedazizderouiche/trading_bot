@@ -79,15 +79,16 @@ def select_strategy_rule_based(snapshot: RegimeSnapshot) -> AdvisorOutput:
         )
 
     if st == "RANGE" and sess in ("ASIA", "NY_LATE"):
+        # Condition D5: s2_d_range_reversion is marked NOT TESTABLE and excluded from selector.
         return AdvisorOutput(
-            strategy_id="s2_d_range_reversion",
+            strategy_id="NO_RECOMMENDATION",
             rationale=(
-                f"RANGE regime in {sess} (ADX {snapshot.adx_14:.1f} < 20); "
-                "recommending S2-D range mean-reversion."
+                f"RANGE regime in {sess} (ADX {snapshot.adx_14:.1f} < 20): "
+                "S2-D range strategy is excluded (NOT TESTABLE on current dataset); abstaining."
             ),
-            confidence=Decimal("0.65"),
-            evidence_refs=(f"regime={st}", f"session={sess}", f"adx={snapshot.adx_14:.1f}"),
-            risk_flags=(),
+            confidence=Decimal("1.0"),
+            evidence_refs=(f"regime={st}", f"session={sess}", "s2_d=NOT_TESTABLE"),
+            risk_flags=("MIXED_REGIME",),
         )
 
     return AdvisorOutput(

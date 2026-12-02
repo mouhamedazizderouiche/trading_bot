@@ -39,6 +39,23 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def is_scheduled_daily_rollover_gap(prev_epoch: int, next_epoch: int) -> bool:
+    """Protocol v1.2 (Condition D2): Exact S1-A B2 scheduled daily rollover rule.
+
+    Returns True ONLY when the gap duration is 3600..7500s (60-125 min) AND both
+    the first missing M5 bucket (prev_epoch + 300) and the first post-gap candle
+    (next_epoch) fall in the 22:00-01:00 UTC daily rollover window.
+    Weekend boundaries (>40h) and all unplanned daytime/mid-session holes return False.
+    """
+    delta = next_epoch - prev_epoch
+    if not (3600 <= delta <= 7500):
+        return False
+    start_tod = (prev_epoch + M5_STEP_SEC) % 86400
+    end_tod = next_epoch % 86400
+    in_window = lambda tod: (tod >= 22 * 3600 or tod <= 1 * 3600)
+    return in_window(start_tod) and in_window(end_tod)
+
+
 def is_calendar_known_close(epoch_sec: int, allowed_windows_utc: list[tuple[int, int]] | None = None) -> bool:
     """Amendment A3: Return True ONLY for calendar-known market boundaries (no foresight).
 

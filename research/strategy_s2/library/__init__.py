@@ -17,6 +17,15 @@ ALLOWLISTED_LIBRARY_IDS: tuple[str, ...] = (
     "s2_d_range_reversion",
 )
 
+# Condition D5: S2-D marked NOT TESTABLE on available data (12 spaced pooled signals, MDE >= 0.8R).
+# Excluded from active default library & selector; retained as research-only.
+ACTIVE_LIBRARY_IDS: tuple[str, ...] = (
+    "s2_a_trend_pullback",
+    "s2_b_pullback_window",
+    "s2_c_session_breakout",
+)
+RESEARCH_ONLY_IDS: tuple[str, ...] = ("s2_d_range_reversion",)
+
 
 def load_library_strategy(strategy_id: str) -> dict[str, Any]:
     if strategy_id not in ALLOWLISTED_LIBRARY_IDS:

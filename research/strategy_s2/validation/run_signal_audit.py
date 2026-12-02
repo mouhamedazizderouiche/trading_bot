@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
@@ -25,8 +26,8 @@ from research.strategy_s2.validation.signal_audit import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MANIFEST_PATH = REPO_ROOT / "docs" / "s2" / "MANIFEST_v1.1.1.sha256"
-OUT_DIR = REPO_ROOT / "results" / "s2" / "audit_signal_counts"
+DEFAULT_MANIFEST = REPO_ROOT / "docs" / "s2" / "MANIFEST_v1.2.sha256"
+DEFAULT_OUT_DIR = REPO_ROOT / "results" / "s2" / "audit_signal_counts_v1_2"
 PEEKING_LOG = REPO_ROOT / "results" / "s2" / "peeking_log.jsonl"
 
 
@@ -34,24 +35,30 @@ def _git_output(args: list[str]) -> str:
     return subprocess.check_output(["git", *args], cwd=REPO_ROOT, text=True).strip()
 
 
-def _verify_manifest() -> str:
-    lines = [l.strip() for l in MANIFEST_PATH.read_text(encoding="utf-8").splitlines() if l.strip()]
+def _verify_manifest(manifest_path: Path) -> str:
+    lines = [l.strip() for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     for line in lines:
         expected, rel_path = line.split("  ", 1)
         actual = sha256_file(REPO_ROOT / rel_path)
         if actual != expected:
             raise RuntimeError(f"Manifest mismatch for {rel_path}: expected {expected}, got {actual}")
-    return sha256_file(MANIFEST_PATH)
+    return sha256_file(manifest_path)
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Signal-count-only audit (zero P&L, no OOS)")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--event", type=str, default="signal_count_audit_v1.2")
+    args = parser.parse_args()
+
     # Verify S2 tree is clean (no uncommitted edits in docs/s2 or research/strategy_s2)
     dirty = _git_output(["status", "--porcelain", "--", "docs/s2", "research/strategy_s2"])
     if dirty:
         raise SystemExit(f"REFUSED: uncommitted changes in docs/s2 or research/strategy_s2:\n{dirty}")
 
     commit_hash = _git_output(["rev-parse", "HEAD"])
-    manifest_sha = _verify_manifest()
+    manifest_sha = _verify_manifest(args.manifest)
     dataset_sha = sha256_file(DEFAULT_DATASET_PATH)
     if dataset_sha != EXPECTED_DATASET_SHA256:
         raise SystemExit(f"Dataset SHA-256 mismatch: {dataset_sha}")
@@ -68,11 +75,12 @@ def main() -> int:
         po = pool_signal_audit_rows(tr, va)
         rows.extend([tr, va, po])
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    csv_path = OUT_DIR / "signal_count_audit.csv"
-    json_path = OUT_DIR / "signal_count_audit.json"
-    meta_path = OUT_DIR / "metadata.json"
-    sums_path = OUT_DIR / "SHA256SUMS.txt"
+    out_dir: Path = args.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "signal_count_audit.csv"
+    json_path = out_dir / "signal_count_audit.json"
+    meta_path = out_dir / "metadata.json"
+    sums_path = out_dir / "SHA256SUMS.txt"
 
     fieldnames = list(rows[0].to_dict().keys())
     with csv_path.open("w", encoding="utf-8", newline="") as f:
@@ -91,7 +99,7 @@ def main() -> int:
         "audit_type": "signal_count_only_no_pnl",
         "timestamp_utc": now_iso,
         "git_commit": commit_hash,
-        "manifest_file": "docs/s2/MANIFEST_v1.1.1.sha256",
+        "manifest_file": str(args.manifest.relative_to(REPO_ROOT)).replace("\\", "/"),
         "manifest_sha256": manifest_sha,
         "dataset_path": str(DEFAULT_DATASET_PATH),
         "dataset_sha256": dataset_sha,
@@ -108,10 +116,10 @@ def main() -> int:
         sum_lines.append(f"{sha256_file(p)}  {p.name}")
     sums_path.write_text("\n".join(sum_lines) + "\n", encoding="utf-8", newline="\n")
 
-    # Append to peeking log (Condition C3)
+    # Append to peeking log (Condition C3 / D4)
     PEEKING_LOG.parent.mkdir(parents=True, exist_ok=True)
     peeking_entry = {
-        "event": "signal_count_audit_v1.1.1",
+        "event": args.event,
         "timestamp_utc": now_iso,
         "git_commit": commit_hash,
         "dataset_sha256": dataset_sha,
@@ -123,7 +131,7 @@ def main() -> int:
     with PEEKING_LOG.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(peeking_entry, sort_keys=True) + "\n")
 
-    print(f"Wrote immutable audit to {OUT_DIR}")
+    print(f"Wrote immutable audit to {out_dir}")
     return 0
 
 

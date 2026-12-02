@@ -251,12 +251,21 @@ def causal_htf_ema_bias(
     candles: list[Candle],
     htf_seconds: int,
     period: int,
+    *,
+    persist_across_rollover: bool = False,
 ) -> tuple[list[Decimal | None], list[Decimal | None]]:
     """Causal higher-timeframe EMA and slope aligned to M5 bars.
 
     An M5 bar at time t ONLY sees HTF buckets that have COMPLETELY CLOSED at or before t.
     Never peeks into the currently forming HTF bar.
+
+    Protocol v1.2 (Condition D2): When persist_across_rollover=True, HTF state persists
+    across scheduled daily rollover gaps (B2: 3600-7500s in 22:00-01:00 UTC) without
+    fabricating any bars during rollover, while STILL resetting on weekend boundaries
+    and all unplanned data gaps.
     """
+    from research.strategy_s2.data_loader import M5_STEP_SEC, is_scheduled_daily_rollover_gap
+
     n = len(candles)
     htf_ema_at_m5: list[Decimal | None] = [None] * n
     htf_slope_at_m5: list[Decimal | None] = [None] * n
@@ -272,6 +281,26 @@ def causal_htf_ema_bias(
     prev_ema_val: Decimal | None = None
 
     for i, c in enumerate(candles):
+        if i > 0:
+            delta = c.epoch_sec - candles[i - 1].epoch_sec
+            if delta != M5_STEP_SEC:
+                if persist_across_rollover and is_scheduled_daily_rollover_gap(candles[i - 1].epoch_sec, c.epoch_sec):
+                    # Scheduled daily rollover: close the last pre-rollover HTF bucket, keep EMA state
+                    if cur_bucket is not None:
+                        closed_htf_closes.append(cur_close)
+                        if len(closed_htf_closes) == period:
+                            ema_val = sum(closed_htf_closes, ZERO) / Decimal(period)
+                        elif len(closed_htf_closes) > period and ema_val is not None:
+                            prev_ema_val = ema_val
+                            ema_val = cur_close * k + ema_val * one_minus_k
+                    cur_bucket = None
+                else:
+                    # Weekend boundary or unplanned data gap -> hard reset HTF state
+                    closed_htf_closes = []
+                    cur_bucket = None
+                    ema_val = None
+                    prev_ema_val = None
+
         bucket = c.epoch_sec // htf_seconds
         if cur_bucket is not None and bucket != cur_bucket:
             closed_htf_closes.append(cur_close)

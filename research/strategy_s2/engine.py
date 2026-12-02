@@ -176,14 +176,24 @@ def evaluate_strategy_signals(
 
     signals: list[Signal] = []
 
+    # Protocol v1.2 (Condition D2): HTF bias persists across scheduled daily rollover ONLY;
+    # still resets on weekend boundaries and unplanned data gaps. M5 indicators stay segment-isolated.
+    htf_ema_by_epoch: dict[int, Decimal | None] = {}
+    htf_slope_by_epoch: dict[int, Decimal | None] = {}
+    if htf_cfg.get("enabled") and candles:
+        htf_sec = HTF_SECONDS[htf_cfg["timeframe"]]
+        he_all, hs_all = causal_htf_ema_bias(
+            candles, htf_sec, int(htf_cfg["period"]), persist_across_rollover=True
+        )
+        for c, he_v, hs_v in zip(candles, he_all, hs_all):
+            htf_ema_by_epoch[c.epoch_sec] = he_v
+            htf_slope_by_epoch[c.epoch_sec] = hs_v
+
     for seg in split_into_segments(candles):
         ind_map = compute_indicator_map(seg, defn["indicators"], symbol_spec.point_size)
 
-        htf_ema: list[Decimal | None] = [None] * len(seg)
-        htf_slope: list[Decimal | None] = [None] * len(seg)
-        if htf_cfg.get("enabled"):
-            htf_sec = HTF_SECONDS[htf_cfg["timeframe"]]
-            htf_ema, htf_slope = causal_htf_ema_bias(seg, htf_sec, int(htf_cfg["period"]))
+        htf_ema: list[Decimal | None] = [htf_ema_by_epoch.get(c.epoch_sec) for c in seg]
+        htf_slope: list[Decimal | None] = [htf_slope_by_epoch.get(c.epoch_sec) for c in seg]
 
         # S2-B state machine resets at the start of every contiguous segment
         sm_state = "SCANNING"
