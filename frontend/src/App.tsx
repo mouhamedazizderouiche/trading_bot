@@ -480,7 +480,12 @@ function App() {
       }
 
       const expiry = Date.now() + data.expires_in * 1000;
-      writeStoredAuthSession(data.access_token, expiry);
+      if (!writeStoredAuthSession(data.access_token, expiry)) {
+        clearStoredAuthSession();
+        throw new Error(
+          "Unable to save your sign-in session in this browser. Please enable session storage and try again.",
+        );
+      }
 
       tokenRef.current = data.access_token;
       expiryRef.current = expiry;

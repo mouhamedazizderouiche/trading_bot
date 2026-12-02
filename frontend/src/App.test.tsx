@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -29,7 +29,7 @@ async function submitLogin() {
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", {
-      name: /sign in to workspace/i,
+      name: /^sign in$/i,
     }));
   });
 }
@@ -41,6 +41,9 @@ function mockDashboardResponses() {
 }
 beforeEach(() => {
   mockFetch.mockReset();
+  window.sessionStorage.removeItem("xau-trading-session-v1");
+
+
   vi.stubGlobal("fetch", mockFetch);
 });
 
@@ -52,7 +55,7 @@ afterEach(() => {
 });
 
 describe("Authentication", () => {
-  it("logs in successfully and keeps the token out of browser storage", async () => {
+  it("logs in successfully and stores the session only in sessionStorage", async () => {
     mockFetch
       .mockResolvedValueOnce(
         jsonResponse({
@@ -70,7 +73,7 @@ describe("Authentication", () => {
 
     mockDashboardResponses();
 
-    const localStorageSpy = vi.spyOn(Storage.prototype, "setItem");
+
 
     render(<App />);
     await submitLogin();
@@ -96,9 +99,60 @@ describe("Authentication", () => {
       expect(headers.get("Authorization")).toBe("Bearer test-access-token");
     }
 
-    expect(localStorageSpy).not.toHaveBeenCalled();
++
     expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
+    const storedSession = sessionStorage.getItem("xau-trading-session-v1");
+    expect(storedSession).not.toBeNull();
+
+    const parsedSession = JSON.parse(storedSession!);
+    expect(parsedSession.accessToken).toBe("test-access-token");
+    expect(Number.isFinite(parsedSession.expiresAt)).toBe(true);
+    expect(parsedSession.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  it("rejects login when browser session storage is unavailable", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          access_token: "test-access-token",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse([
+          { id: 1, name: "Primary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
+        ]),
+      );
+
+    const originalSetItem = Storage.prototype.setItem;
+
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ): void {
+      if (
+        this === window.sessionStorage &&
+        key === "xau-trading-session-v1"
+      ) {
+        throw new Error("Storage unavailable");
+      }
+
+      originalSetItem.call(this, key, value);
+    });
+
+    render(<App />);
+    await submitLogin();
+
+    expect(
+      (await screen.findByRole("alert")).textContent,
+    ).toContain("Unable to save your sign-in session");
+
+    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
+    expect(sessionStorage.getItem("xau-trading-session-v1")).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it("rejects invalid credentials without creating a session", async () => {
@@ -113,7 +167,7 @@ describe("Authentication", () => {
        (await screen.findByRole("alert")).textContent,
     ).toContain("Invalid username or password.");
 
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -142,7 +196,7 @@ describe("Authentication", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByText("Welcome back")).toBeTruthy();
+    expect(await screen.findByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(screen.queryByText("Trading overview")).toBeNull();
   });
@@ -194,7 +248,7 @@ describe("Authentication", () => {
 
     await waitFor(() => {
       expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-      expect(screen.getByText("Welcome back")).toBeTruthy();
+      expect(screen.getByText("Sign in to your account")).toBeTruthy();
     });
 
     expect(screen.getByRole("alert").textContent).toContain(
@@ -243,7 +297,7 @@ describe("Authentication", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Unexpected account data received from the server.",
     );
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
@@ -378,7 +432,7 @@ describe("Authentication", () => {
       ),
     ).toBeTruthy();
 
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(screen.queryByText("Trading overview")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(5);
@@ -410,7 +464,7 @@ describe("Authentication", () => {
     });
 
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Sign in to your account")).toBeTruthy();
 
     expect(screen.getByRole("alert").textContent).toContain(
       "Your session has expired. Please sign in again.",
