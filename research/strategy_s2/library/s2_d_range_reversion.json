@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.1.0",
+  "strategy_id": "s2_d_range_reversion",
+  "name": "S2-D Range Mean-Reversion",
+  "version": "1.0.0",
+  "mode": "mode_2_library",
+  "instrument": "XAUUSD",
+  "timeframe": "M5",
+  "regime_eligibility": ["RANGE"],
+  "indicators": [
+    { "alias": "bb_20", "type": "BOLLINGER", "params": { "period": 20, "std_dev": 2.0 } },
+    { "alias": "rsi_14", "type": "RSI", "params": { "period": 14 } },
+    { "alias": "adx_14", "type": "ADX", "params": { "period": 14 } },
+    { "alias": "atr_14", "type": "ATR", "params": { "period": 14 } }
+  ],
+  "entry": {
+    "execution_timing": "next_candle_open",
+    "evaluation_model": "condition_rules",
+    "long_conditions": [
+      { "op": "lt", "left": { "kind": "indicator", "alias": "adx_14" }, "right": { "kind": "constant", "value": 20 } },
+      { "op": "lte", "left": { "kind": "price", "field": "low" }, "right": { "kind": "indicator", "alias": "bb_20", "sub_field": "lower" } },
+      { "op": "gt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "bb_20", "sub_field": "lower" } },
+      { "op": "lte", "left": { "kind": "indicator", "alias": "rsi_14" }, "right": { "kind": "constant", "value": 30 } }
+    ],
+    "short_conditions": [
+      { "op": "lt", "left": { "kind": "indicator", "alias": "adx_14" }, "right": { "kind": "constant", "value": 20 } },
+      { "op": "gte", "left": { "kind": "price", "field": "high" }, "right": { "kind": "indicator", "alias": "bb_20", "sub_field": "upper" } },
+      { "op": "lt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "bb_20", "sub_field": "upper" } },
+      { "op": "gte", "left": { "kind": "indicator", "alias": "rsi_14" }, "right": { "kind": "constant", "value": 70 } }
+    ]
+  },
+  "stop_loss": {
+    "rule_type": "atr_multiple",
+    "atr_alias": "atr_14",
+    "atr_multiplier": 1.5,
+    "min_stop_points": 50,
+    "max_stop_points": 1200
+  },
+  "exits": {
+    "take_profit_r": 1.2,
+    "partial_close_at_1r": { "enabled": false, "close_fraction": 0.5, "move_stop_to_breakeven_plus_cost": true },
+    "trailing_stop": { "enabled": false },
+    "time_stop_bars": 18,
+    "time_stop_min_r": 0.15,
+    "exit_on_opposite_signal": true,
+    "close_on_calendar_boundary": true
+  },
+  "session_filter": {
+    "allowed_utc_windows": [
+      { "start_utc": "01:00", "end_utc": "07:00" },
+      { "start_utc": "16:00", "end_utc": "21:00" }
+    ],
+    "exclude_rollover_22_01_utc": true
+  },
+  "news_filter": { "blackout_high_impact": true, "minutes_before": 15, "minutes_after": 15 }
+}

@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.1.0",
+  "strategy_id": "s2_a_trend_pullback",
+  "name": "S2-A XAUUSD Trend Pullback",
+  "version": "1.0.0",
+  "mode": "mode_2_library",
+  "instrument": "XAUUSD",
+  "timeframe": "M5",
+  "higher_timeframe_bias": {
+    "enabled": true,
+    "timeframe": "H1",
+    "indicator": "EMA",
+    "period": 50,
+    "require_slope_alignment": true
+  },
+  "regime_eligibility": ["TREND_UP", "TREND_DOWN"],
+  "indicators": [
+    { "alias": "ema_fast", "type": "EMA", "params": { "period": 20, "source": "close" } },
+    { "alias": "ema_slow", "type": "EMA", "params": { "period": 50, "source": "close" } },
+    { "alias": "adx_14", "type": "ADX", "params": { "period": 14 } },
+    { "alias": "atr_14", "type": "ATR", "params": { "period": 14 } },
+    { "alias": "rsi_14", "type": "RSI", "params": { "period": 14 } }
+  ],
+  "entry": {
+    "execution_timing": "next_candle_open",
+    "evaluation_model": "condition_rules",
+    "long_conditions": [
+      { "op": "gt", "left": { "kind": "indicator", "alias": "ema_fast" }, "right": { "kind": "indicator", "alias": "ema_slow" } },
+      { "op": "gte", "left": { "kind": "indicator", "alias": "adx_14" }, "right": { "kind": "constant", "value": 20 } },
+      { "op": "pullback_n_candles", "pullback_direction": "bearish", "min_candles": 1, "max_candles": 3, "touch_indicator_alias": "ema_fast" },
+      { "op": "gt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "price", "field": "open" } },
+      { "op": "gt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "ema_fast" } },
+      { "op": "lte", "left": { "kind": "indicator", "alias": "rsi_14" }, "right": { "kind": "constant", "value": 70 } }
+    ],
+    "short_conditions": [
+      { "op": "lt", "left": { "kind": "indicator", "alias": "ema_fast" }, "right": { "kind": "indicator", "alias": "ema_slow" } },
+      { "op": "gte", "left": { "kind": "indicator", "alias": "adx_14" }, "right": { "kind": "constant", "value": 20 } },
+      { "op": "pullback_n_candles", "pullback_direction": "bullish", "min_candles": 1, "max_candles": 3, "touch_indicator_alias": "ema_fast" },
+      { "op": "lt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "price", "field": "open" } },
+      { "op": "lt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "ema_fast" } },
+      { "op": "gte", "left": { "kind": "indicator", "alias": "rsi_14" }, "right": { "kind": "constant", "value": 30 } }
+    ]
+  },
+  "stop_loss": {
+    "rule_type": "swing_structure",
+    "structure_lookback_bars": 8,
+    "atr_alias": "atr_14",
+    "structure_buffer_atr": 0.5,
+    "min_stop_points": 50,
+    "max_stop_points": 1500
+  },
+  "exits": {
+    "take_profit_r": 2.5,
+    "partial_close_at_1r": { "enabled": true, "close_fraction": 0.5, "move_stop_to_breakeven_plus_cost": true },
+    "trailing_stop": { "enabled": true, "activate_after_r": 1.0, "atr_alias": "atr_14", "atr_multiplier": 1.5 },
+    "time_stop_bars": 36,
+    "time_stop_min_r": 0.25,
+    "exit_on_opposite_signal": true,
+    "close_on_calendar_boundary": true
+  },
+  "session_filter": {
+    "allowed_utc_windows": [{ "start_utc": "07:00", "end_utc": "17:00" }],
+    "exclude_rollover_22_01_utc": true
+  },
+  "news_filter": { "blackout_high_impact": true, "minutes_before": 15, "minutes_after": 15 }
+}

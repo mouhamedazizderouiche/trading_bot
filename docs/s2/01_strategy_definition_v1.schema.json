@@ -1,0 +1,365 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trading-bot.local/schemas/strategy_definition_v1.schema.json",
+  "title": "StrategyDefinition v1",
+  "description": "Constrained, declarative, non-executable strategy specification for XAUUSD simulation and MT5 demo research (Mode 1 user-defined and Mode 2 platform library). Signals only: strategies emit side, mandatory proposed stop-loss, rationale, and indicator snapshot. Arbitrary code execution is strictly forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "strategy_id",
+    "name",
+    "version",
+    "mode",
+    "instrument",
+    "timeframe",
+    "indicators",
+    "entry",
+    "stop_loss",
+    "exits",
+    "session_filter",
+    "news_filter"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.1.0",
+      "description": "Exact schema version. Stored alongside the canonical SHA-256 config hash on every run."
+    },
+    "strategy_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{2,47}$",
+      "description": "Stable lowercase identifier (e.g., s2_a_trend_pullback or user_my_strategy)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["mode_1_user", "mode_2_library"]
+    },
+    "instrument": {
+      "type": "string",
+      "const": "XAUUSD"
+    },
+    "timeframe": {
+      "type": "string",
+      "enum": ["M5"],
+      "description": "Primary execution evaluation timeframe in S2 is M5 completed candles only."
+    },
+    "higher_timeframe_bias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "timeframe": {
+          "type": "string",
+          "enum": ["M15", "M30", "H1", "H4"]
+        },
+        "indicator": {
+          "type": "string",
+          "enum": ["EMA", "SMA"]
+        },
+        "period": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200
+        },
+        "require_slope_alignment": { "type": "boolean", "default": false }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } } },
+          "then": { "required": ["timeframe", "indicator", "period"] }
+        }
+      ]
+    },
+    "indicators": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "Allowlisted causal indicators computed strictly on completed candles within each contiguous segment.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["alias", "type", "params"],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,31}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["EMA", "SMA", "ATR", "ADX", "RSI", "DONCHIAN", "BOLLINGER", "EMA_SLOPE"]
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "period": { "type": "integer", "minimum": 2, "maximum": 200 },
+              "source": { "type": "string", "enum": ["close", "hlc3", "high", "low"], "default": "close" },
+              "std_dev": { "type": "number", "minimum": 1.0, "maximum": 3.5 },
+              "lookback_bars": { "type": "integer", "minimum": 1, "maximum": 20 }
+            }
+          }
+        }
+      }
+    },
+    "regime_eligibility": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["TREND_UP", "TREND_DOWN", "RANGE", "VOLATILE_EXPANSION"]
+      },
+      "description": "Optional regime tags used by the deterministic selector."
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_timing", "evaluation_model"],
+      "properties": {
+        "execution_timing": {
+          "type": "string",
+          "const": "next_candle_open",
+          "description": "Frozen S1/S2 causality rule: signal on completed candle t is known at t+5m and enters at earliest at candle t+1 open."
+        },
+        "evaluation_model": {
+          "type": "string",
+          "enum": ["condition_rules", "pullback_window_state_machine"]
+        },
+        "long_conditions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "short_conditions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "state_machine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fast_ema_alias",
+            "basket_ema_aliases",
+            "atr_alias",
+            "min_atr_points",
+            "min_ema_slope_points",
+            "pullback_min_bars",
+            "pullback_max_bars",
+            "window_max_bars",
+            "breakout_buffer_atr"
+          ],
+          "properties": {
+            "fast_ema_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+            "basket_ema_aliases": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 4,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" }
+            },
+            "atr_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+            "min_atr_points": { "type": "number", "minimum": 10, "maximum": 500 },
+            "min_ema_slope_points": { "type": "number", "minimum": 0, "maximum": 200 },
+            "pullback_min_bars": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "pullback_max_bars": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "window_max_bars": { "type": "integer", "minimum": 2, "maximum": 12 },
+            "breakout_buffer_atr": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "evaluation_model": { "const": "condition_rules" } } },
+          "then": { "required": ["long_conditions", "short_conditions"] }
+        },
+        {
+          "if": { "properties": { "evaluation_model": { "const": "pullback_window_state_machine" } } },
+          "then": { "required": ["state_machine"] }
+        }
+      ]
+    },
+    "stop_loss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_type", "min_stop_points", "max_stop_points"],
+      "description": "Mandatory proposed stop-loss rule. Strategies MUST propose a valid stop-loss; signals without a valid stop are rejected.",
+      "properties": {
+        "rule_type": {
+          "type": "string",
+          "enum": ["atr_multiple", "swing_structure"]
+        },
+        "atr_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+        "atr_multiplier": { "type": "number", "minimum": 0.5, "maximum": 4.0 },
+        "structure_lookback_bars": { "type": "integer", "minimum": 3, "maximum": 30 },
+        "structure_buffer_atr": { "type": "number", "minimum": 0.0, "maximum": 1.5 },
+        "min_stop_points": { "type": "number", "minimum": 30, "maximum": 1000 },
+        "max_stop_points": { "type": "number", "minimum": 100, "maximum": 5000 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rule_type": { "const": "atr_multiple" } } },
+          "then": { "required": ["atr_alias", "atr_multiplier"] }
+        },
+        {
+          "if": { "properties": { "rule_type": { "const": "swing_structure" } } },
+          "then": { "required": ["structure_lookback_bars"] }
+        }
+      ]
+    },
+    "exits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["take_profit_r", "partial_close_at_1r", "trailing_stop", "time_stop_bars", "close_on_calendar_boundary"],
+      "properties": {
+        "take_profit_r": {
+          "type": ["number", "null"],
+          "minimum": 0.8,
+          "maximum": 6.0,
+          "description": "Fixed take-profit target in R multiples, or null to rely on trailing/time/strategy exit."
+        },
+        "partial_close_at_1r": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "close_fraction": { "type": "number", "minimum": 0.25, "maximum": 0.75, "default": 0.5 },
+            "move_stop_to_breakeven_plus_cost": { "type": "boolean", "default": true }
+          }
+        },
+        "trailing_stop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "description": "Monotonic trailing stop evaluated on closed candles only. Stop may tighten, NEVER widen (Baseline v1.1 Section 7).",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "activate_after_r": { "type": "number", "minimum": 0.5, "maximum": 3.0 },
+            "atr_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+            "atr_multiplier": { "type": "number", "minimum": 0.5, "maximum": 4.0 }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "enabled": { "const": true } } },
+              "then": { "required": ["activate_after_r", "atr_alias", "atr_multiplier"] }
+            }
+          ]
+        },
+        "time_stop_bars": {
+          "type": ["integer", "null"],
+          "minimum": 6,
+          "maximum": 144,
+          "description": "Close if progress threshold is not reached within N completed M5 candles."
+        },
+        "time_stop_min_r": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.25
+        },
+        "exit_on_opposite_signal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Close existing position on opposite signal; never reverse in a single intent."
+        },
+        "close_on_calendar_boundary": {
+          "type": "boolean",
+          "const": true,
+          "description": "Amendment A3: Only calendar-known closes (weekend boundary, session end, rollover 22:00 UTC) may be used as planned exits. Unplanned data holes are NEVER exited with foresight; open trades across an unplanned hole are marked GAP_INTERRUPTED."
+        }
+      }
+    },
+    "session_filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_utc_windows", "exclude_rollover_22_01_utc"],
+      "properties": {
+        "allowed_utc_windows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start_utc", "end_utc"],
+            "properties": {
+              "start_utc": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+              "end_utc": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+            }
+          }
+        },
+        "exclude_rollover_22_01_utc": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "news_filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blackout_high_impact"],
+      "properties": {
+        "blackout_high_impact": { "type": "boolean" },
+        "minutes_before": { "type": "integer", "minimum": 0, "maximum": 60, "default": 15 },
+        "minutes_after": { "type": "integer", "minimum": 0, "maximum": 60, "default": 15 }
+      }
+    }
+  },
+  "$defs": {
+    "operand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["price", "indicator", "constant"] },
+        "field": { "type": "string", "enum": ["open", "high", "low", "close"] },
+        "alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+        "sub_field": { "type": "string", "enum": ["value", "upper", "middle", "lower"] },
+        "value": { "type": "number" },
+        "shift": { "type": "integer", "minimum": 0, "maximum": 5, "default": 0 }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "cross_above",
+            "cross_below",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "pullback_n_candles"
+          ]
+        },
+        "left": { "$ref": "#/$defs/operand" },
+        "right": { "$ref": "#/$defs/operand" },
+        "min_value": { "type": "number" },
+        "max_value": { "type": "number" },
+        "pullback_direction": { "type": "string", "enum": ["bearish", "bullish"] },
+        "min_candles": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "max_candles": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "touch_indicator_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" }
+      }
+    }
+  }
+}

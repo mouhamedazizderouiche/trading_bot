@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.1.0",
+  "strategy_id": "s2_c_session_breakout",
+  "name": "S2-C Session Volatility Breakout",
+  "version": "1.0.0",
+  "mode": "mode_2_library",
+  "instrument": "XAUUSD",
+  "timeframe": "M5",
+  "regime_eligibility": ["VOLATILE_EXPANSION", "TREND_UP", "TREND_DOWN"],
+  "indicators": [
+    { "alias": "donch_24", "type": "DONCHIAN", "params": { "period": 24 } },
+    { "alias": "ema_50", "type": "EMA", "params": { "period": 50, "source": "close" } },
+    { "alias": "atr_14", "type": "ATR", "params": { "period": 14 } }
+  ],
+  "entry": {
+    "execution_timing": "next_candle_open",
+    "evaluation_model": "condition_rules",
+    "long_conditions": [
+      { "op": "gt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "donch_24", "sub_field": "upper", "shift": 1 } },
+      { "op": "gt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "ema_50" } }
+    ],
+    "short_conditions": [
+      { "op": "lt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "donch_24", "sub_field": "lower", "shift": 1 } },
+      { "op": "lt", "left": { "kind": "price", "field": "close" }, "right": { "kind": "indicator", "alias": "ema_50" } }
+    ]
+  },
+  "stop_loss": {
+    "rule_type": "atr_multiple",
+    "atr_alias": "atr_14",
+    "atr_multiplier": 1.75,
+    "min_stop_points": 60,
+    "max_stop_points": 1800
+  },
+  "exits": {
+    "take_profit_r": 2.5,
+    "partial_close_at_1r": { "enabled": true, "close_fraction": 0.5, "move_stop_to_breakeven_plus_cost": true },
+    "trailing_stop": { "enabled": true, "activate_after_r": 1.0, "atr_alias": "atr_14", "atr_multiplier": 1.75 },
+    "time_stop_bars": 36,
+    "time_stop_min_r": 0.25,
+    "exit_on_opposite_signal": true,
+    "close_on_calendar_boundary": true
+  },
+  "session_filter": {
+    "allowed_utc_windows": [
+      { "start_utc": "07:00", "end_utc": "11:00" },
+      { "start_utc": "12:00", "end_utc": "16:00" }
+    ],
+    "exclude_rollover_22_01_utc": true
+  },
+  "news_filter": { "blackout_high_impact": true, "minutes_before": 15, "minutes_after": 15 }
+}
