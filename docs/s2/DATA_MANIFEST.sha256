@@ -1,0 +1,7 @@
+# DATA_MANIFEST.sha256 — External XAUUSD datasets (stored outside git under C:\xau-trading-data\)
+# Exported UTC: 2026-12-03T01:09:35.369548+00:00
+# Source: Own MT5 Demo Export (MetaQuotes-Demo) (Option B; ZERO AWS; ZERO Validation/OOS)
+2f5de132d11395b829d0622be4c1ac61589f0896bf6774b9c36e317c868172f3  C:\xau-trading-data\XAUUSD_M5_raw.csv
+c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b  C:\xau-trading-data\mt5_xauusd\xauusd_h1_mt5_20040611_20250619_utc.csv
+3b327a14c7b041351d661dfff365676c1ff3ea0530d8e09dbbde707e030411dc  C:\xau-trading-data\mt5_xauusd\xauusd_h4_native_mt5_20040611_20250619_utc.csv
+d661e665b3682d9533759cb50cebf3aa655666344000b1e3e19acca903e03396  C:\xau-trading-data\mt5_xauusd\xauusd_mt5_20040611_20250619.meta.json

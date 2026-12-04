@@ -1,0 +1,135 @@
+{
+  "test": "K6_H4_month_block_null_calibration_and_power_curve",
+  "real_data_used": false,
+  "trials_consumed": 0,
+  "block_unit": "calendar_month (N=245 months, 20.47 yrs; strictly longer than typical H4 holding period)",
+  "bootstrap_draws": 2000,
+  "payoff_model": "skewed trend-following (62% -1R stops, 38% right-skewed exponential winners, intra-month regime clustering rho~0.10, sigma_R~1.45)",
+  "null_calibration_300_seeds": {
+    "N542_100pct": {
+      "n_trades": 542,
+      "n_months": 245,
+      "n_seeds": 300,
+      "mean_realized_net_r": 0.00132,
+      "mean_sigma_r": 1.6362,
+      "false_positives": 10,
+      "fpr_pct": 3.33,
+      "fpr_wilson95_pct": [
+        1.82,
+        6.03
+      ],
+      "pass_le_5pct": true
+    },
+    "N407_75pct": {
+      "n_trades": 407,
+      "n_months": 245,
+      "n_seeds": 300,
+      "mean_realized_net_r": 0.0011,
+      "mean_sigma_r": 1.6302,
+      "false_positives": 8,
+      "fpr_pct": 2.67,
+      "fpr_wilson95_pct": [
+        1.36,
+        5.17
+      ],
+      "pass_le_5pct": true
+    }
+  },
+  "planted_edge_power_curves": {
+    "N542_100pct": {
+      "+0.0R/yr": {
+        "target_annual_r": 0.0,
+        "target_per_trade_r": 0.0,
+        "mean_realized_annual_r": -0.04,
+        "mean_sigma_r": 1.6285,
+        "detections": 1,
+        "n_seeds": 50,
+        "empirical_power_pct": 2.0
+      },
+      "+3.0R/yr": {
+        "target_annual_r": 3.0,
+        "target_per_trade_r": 0.1133,
+        "mean_realized_annual_r": 2.73,
+        "mean_sigma_r": 1.6138,
+        "detections": 15,
+        "n_seeds": 50,
+        "empirical_power_pct": 30.0
+      },
+      "+5.0R/yr": {
+        "target_annual_r": 5.0,
+        "target_per_trade_r": 0.1888,
+        "mean_realized_annual_r": 5.66,
+        "mean_sigma_r": 1.6766,
+        "detections": 46,
+        "n_seeds": 50,
+        "empirical_power_pct": 92.0
+      },
+      "+7.5R/yr": {
+        "target_annual_r": 7.5,
+        "target_per_trade_r": 0.2833,
+        "mean_realized_annual_r": 7.43,
+        "mean_sigma_r": 1.6391,
+        "detections": 50,
+        "n_seeds": 50,
+        "empirical_power_pct": 100.0
+      },
+      "+10.0R/yr": {
+        "target_annual_r": 10.0,
+        "target_per_trade_r": 0.3777,
+        "mean_realized_annual_r": 9.9,
+        "mean_sigma_r": 1.6346,
+        "detections": 50,
+        "n_seeds": 50,
+        "empirical_power_pct": 100.0
+      }
+    },
+    "N407_75pct": {
+      "+0.0R/yr": {
+        "target_annual_r": 0.0,
+        "target_per_trade_r": 0.0,
+        "mean_realized_annual_r": 0.49,
+        "mean_sigma_r": 1.6779,
+        "detections": 2,
+        "n_seeds": 50,
+        "empirical_power_pct": 4.0
+      },
+      "+3.0R/yr": {
+        "target_annual_r": 3.0,
+        "target_per_trade_r": 0.1509,
+        "mean_realized_annual_r": 3.22,
+        "mean_sigma_r": 1.6376,
+        "detections": 25,
+        "n_seeds": 50,
+        "empirical_power_pct": 50.0
+      },
+      "+5.0R/yr": {
+        "target_annual_r": 5.0,
+        "target_per_trade_r": 0.2515,
+        "mean_realized_annual_r": 4.77,
+        "mean_sigma_r": 1.6199,
+        "detections": 46,
+        "n_seeds": 50,
+        "empirical_power_pct": 92.0
+      },
+      "+7.5R/yr": {
+        "target_annual_r": 7.5,
+        "target_per_trade_r": 0.3772,
+        "mean_realized_annual_r": 7.01,
+        "mean_sigma_r": 1.6108,
+        "detections": 50,
+        "n_seeds": 50,
+        "empirical_power_pct": 100.0
+      },
+      "+10.0R/yr": {
+        "target_annual_r": 10.0,
+        "target_per_trade_r": 0.5029,
+        "mean_realized_annual_r": 10.12,
+        "mean_sigma_r": 1.6288,
+        "detections": 50,
+        "n_seeds": 50,
+        "empirical_power_pct": 100.0
+      }
+    }
+  },
+  "timestamp_utc": "2026-12-04T09:20:30.219981+00:00"
+}
