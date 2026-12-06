@@ -6,6 +6,7 @@ from app.api.dependencies import get_current_admin
 from app.domains.strategy.services.session_engine import (
     SessionEngineError,
     get_live_inspector_state,
+    reset_paper_ledger,
     start_trading_session,
     stop_trading_session,
     tick_active_session,
@@ -26,7 +27,6 @@ class SessionStartRequest(BaseModel):
     duration_minutes: int = Field(default=60, ge=1, le=1440)
     risk_per_trade_pct: float | None = Field(default=None, ge=0.1, le=5.0)
     max_session_loss_pct: float | None = Field(default=None, ge=0.5, le=20.0)
-    execution_mode: str = Field(default="LIVE_MT5")
     consent_acknowledged: bool = Field(default=True)
 
 
@@ -49,9 +49,17 @@ async def start_session_endpoint(
                 duration_minutes=payload.duration_minutes,
                 risk_per_trade_pct=payload.risk_per_trade_pct,
                 max_session_loss_pct=payload.max_session_loss_pct,
-                execution_mode=payload.execution_mode,
                 consent_acknowledged=payload.consent_acknowledged,
             )
+    except SessionEngineError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.delete("/paper-ledger")
+async def reset_paper_ledger_endpoint(session: AsyncSession = Depends(get_db)):
+    try:
+        async with session.begin():
+            return await reset_paper_ledger(session)
     except SessionEngineError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 

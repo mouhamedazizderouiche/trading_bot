@@ -17,7 +17,7 @@ from app.infrastructure.database.session import AsyncSessionLocal, check_databas
 
 logger = logging.getLogger("xau.session_worker")
 IS_PRODUCTION = os.getenv("APP_ENV", "development").strip().lower() == "production"
-SESSION_TICK_SECONDS = float(os.getenv("SESSION_TICK_SECONDS", "3"))
+SESSION_TICK_SECONDS = float(os.getenv("SESSION_TICK_SECONDS", "15"))
 
 
 async def _autonomous_session_worker() -> None:

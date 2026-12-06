@@ -86,6 +86,10 @@ CANDLE_API_URL = os.getenv(
     "MT5_CANDLE_API_URL",
     f"{API_BASE}/api/v1/market-data/candles/ingest",
 )
+ACCOUNT_API_URL = os.getenv(
+    "MT5_ACCOUNT_API_URL",
+    f"{API_BASE}/api/v1/market-data/mt5/account-snapshot",
+)
 TOKEN = os.getenv("MT5_BRIDGE_TOKEN")
 CONFIGURED_SYMBOL = os.getenv("MT5_SYMBOL", "").strip()
 INSTRUMENT = os.getenv("MT5_INSTRUMENT", "XAUUSD")
@@ -274,7 +278,7 @@ def push_latest_quote(symbol: str, last_tick_msc: int) -> int:
             return tick_msc
         logger.warning("Quote ingest HTTP %s", exc.code)
         return last_tick_msc
-    except URLError as exc:
+    except (URLError, TimeoutError, OSError) as exc:
         logger.warning("Quote ingest network error: %s", exc)
         return last_tick_msc
 
@@ -315,12 +319,69 @@ def sync_all_candles(symbol: str, count: int) -> None:
                     continue
                 logger.warning("Candle ingest (%s) HTTP %s", tf_label, exc.code)
                 break
-            except URLError as exc:
+            except (URLError, TimeoutError, OSError) as exc:
                 logger.warning("Candle ingest (%s) network error: %s", tf_label, exc)
                 break
 
         if inserted > 0:
             logger.info("Synced %s %s: +%d completed candles", INSTRUMENT, tf_label, inserted)
+
+
+def push_account_snapshot() -> None:
+    """Read real MT5 broker account info + open positions (read-only) and report to backend."""
+    acct = mt5.account_info()
+    if acct is None:
+        return
+    mode_map = {
+        getattr(mt5, "ACCOUNT_TRADE_MODE_DEMO", 0): "DEMO",
+        getattr(mt5, "ACCOUNT_TRADE_MODE_CONTEST", 1): "CONTEST",
+        getattr(mt5, "ACCOUNT_TRADE_MODE_REAL", 2): "REAL",
+    }
+    trade_mode = mode_map.get(int(getattr(acct, "trade_mode", -1)), "UNKNOWN")
+    server_tz = resolve_server_tz(os.getenv("MT5_SERVER_TZ", DEFAULT_MT5_SERVER_TZ))
+    tz_for_pos = server_tz if server_tz != "AUTO" else DEFAULT_MT5_SERVER_TZ
+
+    raw_positions = mt5.positions_get() or ()
+    positions_payload = []
+    for p in raw_positions:
+        side = "BUY" if int(getattr(p, "type", 0)) == 0 else "SELL"
+        pos_ts = server_epoch_to_utc(int(getattr(p, "time", 0)), tz_for_pos) if getattr(p, "time", 0) else datetime.now(timezone.utc)
+        positions_payload.append(
+            {
+                "ticket": int(p.ticket),
+                "symbol": str(p.symbol),
+                "side": side,
+                "volume": _decimal_str(p.volume),
+                "price_open": _decimal_str(p.price_open),
+                "price_current": _decimal_str(p.price_current),
+                "sl": _decimal_str(p.sl),
+                "tp": _decimal_str(p.tp),
+                "profit": _decimal_str(p.profit),
+                "swap": _decimal_str(p.swap),
+                "magic": int(getattr(p, "magic", 0)),
+                "time_utc": pos_ts.isoformat(),
+            }
+        )
+
+    payload = {
+        "login": int(acct.login),
+        "server": str(acct.server),
+        "trade_mode": trade_mode,
+        "currency": str(acct.currency),
+        "leverage": int(acct.leverage),
+        "balance": _decimal_str(acct.balance),
+        "equity": _decimal_str(acct.equity),
+        "margin": _decimal_str(acct.margin),
+        "margin_free": _decimal_str(acct.margin_free),
+        "profit": _decimal_str(acct.profit),
+        "open_positions": positions_payload,
+        "reported_at": datetime.now(timezone.utc).isoformat(),
+        "source": "mt5_bridge",
+    }
+    try:
+        _post_json(ACCOUNT_API_URL, payload)
+    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        logger.warning("Account snapshot ingest skipped: %s", exc)
 
 
 def main() -> int:
@@ -339,6 +400,7 @@ def main() -> int:
             backoff = 2.0
             last_tick_msc = 0
             last_candle_sync = 0.0
+            last_account_sync = 0.0
             first_sync = True
 
             try:
@@ -349,6 +411,10 @@ def main() -> int:
                         break
 
                     now_mono = time.monotonic()
+                    if first_sync or (now_mono - last_account_sync) >= 10.0:
+                        push_account_snapshot()
+                        last_account_sync = now_mono
+
                     if first_sync or (now_mono - last_candle_sync) >= CANDLE_SYNC_INTERVAL:
                         sync_all_candles(symbol, INITIAL_BARS if first_sync else 5)
                         last_candle_sync = now_mono

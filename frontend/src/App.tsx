@@ -1,7 +1,10 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import StrategyWorkspace from "./StrategyWorkspace";
+import AiBotLiveStudio from "./AiBotLiveStudio";
 import MarketChart from "./MarketChart";
 import MarketDataTerminal from "./MarketDataTerminal";
+import PositionsLogsPage from "./PositionsLogsPage";
+import S3EStrategyPanel from "./S3EStrategyPanel";
+import StrategyWorkspace from "./StrategyWorkspace";
 
 type LoginResponse = {
   access_token: string;
@@ -1239,8 +1242,23 @@ function App() {
             </main>
           )}
 
-          {/* PAGE VIEW: STRATEGIES / SIGNAL HISTORY / AI RESEARCH */}
-          {(activeNav === "strategies" || activeNav === "signals" || activeNav === "research") && (
+          {/* PAGE VIEW: AURELIA AI COPILOT (Live MT5 Account + S3-E Rule Monitor + Verified Research Benchmark) */}
+          {activeNav === "strategies" && (
+            <main className="ov-page-stack" aria-label="Aurelia AI Copilot">
+              <AiBotLiveStudio authenticatedFetch={authenticatedFetch} />
+              <S3EStrategyPanel authenticatedFetch={authenticatedFetch} />
+            </main>
+          )}
+
+          {/* PAGE VIEW: POSITIONS & LOGS (Real MT5 Broker Positions + Paper Ledger + Audit Traces) */}
+          {activeNav === "signals" && (
+            <main className="ov-page-stack" aria-label="Positions and execution logs">
+              <PositionsLogsPage authenticatedFetch={authenticatedFetch} />
+            </main>
+          )}
+
+          {/* PAGE VIEW: HISTORICAL LEDGERS (Strategy Registry, Versions & Stored Signals) */}
+          {activeNav === "research" && (
             <main className="ov-page-stack" aria-label="Strategy workspace">
               <StrategyWorkspace
                 strategies={strategies}

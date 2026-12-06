@@ -1,12 +1,15 @@
 ﻿import os
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.market_data.models.candle import MarketCandle
+from app.domains.market_data.models.mt5_account_snapshot import MT5AccountSnapshotRecord
 from app.domains.market_data.models.quote import MarketQuote
 from app.domains.market_data.schemas import (
     MarketCandleBridgeIngest,
@@ -173,3 +176,81 @@ async def ingest_mt5_candle(
         inserted=inserted,
         candle=record,
     )
+
+
+class MT5PositionPayload(BaseModel):
+    ticket: int
+    symbol: str = Field(min_length=1, max_length=32)
+    side: str = Field(pattern="^(BUY|SELL)$")
+    volume: Decimal
+    price_open: Decimal
+    price_current: Decimal
+    sl: Decimal
+    tp: Decimal
+    profit: Decimal
+    swap: Decimal
+    magic: int = 0
+    time_utc: datetime
+
+
+class MT5AccountSnapshotIngest(BaseModel):
+    login: int
+    server: str = Field(min_length=1, max_length=128)
+    trade_mode: str = Field(pattern="^(DEMO|CONTEST|REAL|UNKNOWN)$")
+    currency: str = Field(min_length=1, max_length=16)
+    leverage: int = Field(ge=1)
+    balance: Decimal
+    equity: Decimal
+    margin: Decimal
+    margin_free: Decimal
+    profit: Decimal
+    open_positions: list[MT5PositionPayload] = Field(default_factory=list)
+    reported_at: datetime
+    source: str = Field(default="mt5_bridge", min_length=1, max_length=32)
+
+
+@router.post(
+    "/mt5/account-snapshot",
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_mt5_account_snapshot(
+    payload: MT5AccountSnapshotIngest,
+    session: AsyncSession = Depends(get_db),
+    _: None = Depends(require_mt5_bridge_token),
+):
+    pos_json: list[dict[str, Any]] = [
+        {
+            "ticket": p.ticket,
+            "symbol": p.symbol,
+            "side": p.side,
+            "volume": str(p.volume),
+            "price_open": str(p.price_open),
+            "price_current": str(p.price_current),
+            "sl": str(p.sl),
+            "tp": str(p.tp),
+            "profit": str(p.profit),
+            "swap": str(p.swap),
+            "magic": p.magic,
+            "time_utc": p.time_utc.isoformat(),
+        }
+        for p in payload.open_positions
+    ]
+    async with session.begin():
+        rec = MT5AccountSnapshotRecord(
+            login=payload.login,
+            server=payload.server,
+            trade_mode=payload.trade_mode,
+            currency=payload.currency,
+            leverage=payload.leverage,
+            balance=payload.balance,
+            equity=payload.equity,
+            margin=payload.margin,
+            margin_free=payload.margin_free,
+            profit=payload.profit,
+            open_positions=pos_json,
+            reported_at=payload.reported_at,
+            source=payload.source,
+        )
+        session.add(rec)
+        await session.flush()
+    return {"id": rec.id, "server": rec.server, "trade_mode": rec.trade_mode}

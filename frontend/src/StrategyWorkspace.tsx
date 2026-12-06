@@ -1,7 +1,4 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import AiBotLiveStudio from "./AiBotLiveStudio";
-import PaperTradingPanel from "./PaperTradingPanel";
-import S3EStrategyPanel from "./S3EStrategyPanel";
 
 type StrategyStatus = "draft" | "active" | "paused" | "archived";
 
@@ -429,11 +426,7 @@ export default function StrategyWorkspace({
     selectedStrategy !== null && selectedStrategy.status !== "archived";
 
   return (
-    <>
-      <AiBotLiveStudio authenticatedFetch={authenticatedFetch} />
-      <S3EStrategyPanel authenticatedFetch={authenticatedFetch} />
-      <PaperTradingPanel authenticatedFetch={authenticatedFetch} />
-      <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
+    <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
       <div className="strategy-workspace-heading">
         <div>
           <span className="eyebrow">RESEARCH CONFIGURATION</span>
@@ -796,8 +789,7 @@ export default function StrategyWorkspace({
       <p className="strategy-workspace-disclaimer">
         Research and configuration only. No broker orders are submitted by this workspace.
       </p>
-      </section>
-    </>
+    </section>
   );
 }
 

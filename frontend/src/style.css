@@ -4655,3 +4655,108 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+   Real-Time Rule-by-Rule Evaluation Matrix (.rlm-*)
+   ============================================================================ */
+
+.rlm-config-grid {
+  grid-template-columns: minmax(170px, 1.3fr) repeat(4, minmax(110px, 1fr));
+}
+
+.rlm-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.rlm-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rlm-rule-row {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #0a1018;
+  border: 1px solid #1b2838;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rlm-rule-row.status-pass {
+  border-left: 3px solid #3fb984;
+}
+
+.rlm-rule-row.status-block,
+.rlm-rule-row.status-unavailable {
+  border-left: 3px solid #d86c6c;
+}
+
+.rlm-rule-row.status-wait,
+.rlm-rule-row.status-stale {
+  border-left: 3px solid #d6b15e;
+}
+
+.rlm-rule-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rlm-pill {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.rlm-pill.pill-pass {
+  background: rgba(63, 185, 132, 0.18);
+  color: #4be39f;
+}
+
+.rlm-pill.pill-block,
+.rlm-pill.pill-unavailable {
+  background: rgba(216, 108, 108, 0.18);
+  color: #f08a8a;
+}
+
+.rlm-pill.pill-wait,
+.rlm-pill.pill-stale {
+  background: rgba(214, 177, 94, 0.18);
+  color: #e6c470;
+}
+
+.rlm-rule-name {
+  font-size: 12.5px;
+  color: #eef3f9;
+}
+
+.rlm-rule-obs {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  color: #cdd8e5;
+}
+
+.rlm-rule-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10.5px;
+  color: #7d8da0;
+}
+
+@media (max-width: 1180px) {
+  .rlm-split-grid {
+    grid-template-columns: 1fr;
+  }
+  .rlm-config-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

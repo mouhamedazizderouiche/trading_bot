@@ -1,13 +1,11 @@
-"""Autonomous Demo Trading Session Manager & Live Execution Trace Engine (Baseline v1.1).
+"""Live MT5 Trading Session Manager & Rule-by-Rule Evaluation Service.
 
-Implements the 6-stage logical chain (Signal -> Session Check -> Risk Assessment ->
-Intent Recorded -> Simulated Fill -> Position Reconciliation) with:
-  - One active session at a time (Decision 15).
-  - Three versioned risk profiles: Conservative, Balanced, Aggressive (change risk params only).
-  - Automatic session closure when scheduled_end or max_session_loss_pct is breached.
-  - Two kill controls: Stop Bot (graceful close-all) and Emergency Stop (immediate close-all + kill flag).
-  - Append-only `bot_execution_traces` powering the Live AI Bot Execution Inspector UI.
-  - Strictly DEMO / SIMULATION scope only — never submits real-money broker orders.
+Strict data honesty rules:
+  - Strictly LIVE_MT5 data from PostgreSQL (`market_candles`, `market_quotes`, `mt5_account_snapshots`).
+  - ZERO synthetic replay mode, ZERO fabricated spreads, ZERO static fallback balances.
+  - When MT5 broker account telemetry or candles are unavailable/stale, fields are explicitly null
+    and status is reported as UNAVAILABLE/STALE with exact UTC timestamps and provenance.
+  - Strictly DEMO / READ-ONLY PAPER simulation scope — never submits real-money broker orders.
 """
 
 from __future__ import annotations
@@ -16,10 +14,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.market_data.models.candle_record import MarketCandleRecord
+from app.domains.market_data.models.mt5_account_snapshot import MT5AccountSnapshotRecord
 from app.domains.strategy.models.paper_trade import PaperTradeRecord
 from app.domains.strategy.models.trading_session import (
     BotExecutionTraceRecord,
@@ -40,10 +39,11 @@ RISK_PROFILES: dict[str, dict[str, float]] = {
 }
 
 ACTIVE_SESSION_STATES = ("SCHEDULED", "RUNNING", "CLOSING", "RECONCILING")
+MT5_ACCOUNT_FRESH_MAX_SEC = 60
 
 
 class SessionEngineError(ValueError):
-    """Raised when a session transition violates Baseline v1.1 rules."""
+    """Raised when a session operation violates validation or lifecycle rules."""
 
 
 def _serialize_session(s: TradingSessionRecord) -> dict[str, Any]:
@@ -83,6 +83,65 @@ def _serialize_trace(t: BotExecutionTraceRecord) -> dict[str, Any]:
         "summary": t.summary,
         "payload": t.payload,
     }
+
+
+def _serialize_mt5_account(rec: MT5AccountSnapshotRecord | None) -> dict[str, Any] | None:
+    if rec is None:
+        return None
+    now = datetime.now(timezone.utc)
+    age_sec = max(0, int((now - rec.reported_at).total_seconds())) if rec.reported_at else None
+    return {
+        "login": rec.login,
+        "server": rec.server,
+        "trade_mode": rec.trade_mode,
+        "currency": rec.currency,
+        "leverage": rec.leverage,
+        "balance": float(rec.balance),
+        "equity": float(rec.equity),
+        "margin": float(rec.margin),
+        "margin_free": float(rec.margin_free),
+        "profit": float(rec.profit),
+        "open_positions": rec.open_positions or [],
+        "reported_at": rec.reported_at.isoformat() if rec.reported_at else None,
+        "age_seconds": age_sec,
+        "is_fresh": age_sec is not None and age_sec <= MT5_ACCOUNT_FRESH_MAX_SEC,
+        "source": rec.source,
+    }
+
+
+async def _get_latest_mt5_account(session: AsyncSession) -> MT5AccountSnapshotRecord | None:
+    stmt = select(MT5AccountSnapshotRecord).order_by(desc(MT5AccountSnapshotRecord.reported_at)).limit(1)
+    return (await session.execute(stmt)).scalars().first()
+
+
+async def _load_live_mt5_h4_candles(session: AsyncSession, limit: int = 50) -> list[dict[str, Any]]:
+    """Load latest real completed MT5 H4 XAUUSD candles in chronological order."""
+    stmt = (
+        select(MarketCandleRecord)
+        .where(
+            MarketCandleRecord.instrument == "XAUUSD",
+            MarketCandleRecord.timeframe == "4h",
+            MarketCandleRecord.source == "mt5",
+            MarketCandleRecord.is_complete.is_(True),
+        )
+        .order_by(desc(MarketCandleRecord.timestamp))
+        .limit(limit)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    rows.reverse()
+    return [
+        {
+            "id": r.id,
+            "timestamp": r.timestamp.isoformat(),
+            "open": float(r.open),
+            "high": float(r.high),
+            "low": float(r.low),
+            "close": float(r.close),
+            "volume": float(r.volume),
+            "source": r.source,
+        }
+        for r in rows
+    ]
 
 
 async def _append_trace(
@@ -125,10 +184,9 @@ async def start_trading_session(
     duration_minutes: int = 60,
     risk_per_trade_pct: float | None = None,
     max_session_loss_pct: float | None = None,
-    execution_mode: str = "LIVE_MT5",
     consent_acknowledged: bool = True,
 ) -> dict[str, Any]:
-    """Validate and start a new autonomous DEMO trading session (Baseline v1.1)."""
+    """Validate and start a new LIVE_MT5 demo paper session."""
     if not consent_acknowledged:
         raise SessionEngineError("Demo simulation consent acknowledgement is required to start a session.")
     if risk_profile != "Custom" and risk_profile not in RISK_PROFILES:
@@ -137,8 +195,6 @@ async def start_trading_session(
         )
     if duration_minutes < 1 or duration_minutes > 1440:
         raise SessionEngineError("duration_minutes must be between 1 and 1440.")
-    if execution_mode not in ("LIVE_MT5", "REPLAY_DEMO"):
-        raise SessionEngineError("execution_mode must be LIVE_MT5 or REPLAY_DEMO.")
 
     existing = await _get_active_session(session)
     if existing is not None:
@@ -158,7 +214,7 @@ async def start_trading_session(
     end_dt = now + timedelta(minutes=duration_minutes)
 
     snapshot = {
-        "mode": execution_mode,
+        "mode": "LIVE_MT5",
         "strategy_id": "s3_e_long_only_h4_ai_metalabel",
         "instrument": "XAUUSD",
         "risk_profile": risk_profile,
@@ -169,13 +225,12 @@ async def start_trading_session(
         "duration_minutes": duration_minutes,
         "demo_scope_only": True,
         "consent_acknowledged": True,
-        "replay_cursor": 30,
     }
 
     rec = TradingSessionRecord(
         strategy_id="s3_e_long_only_h4_ai_metalabel",
         instrument="XAUUSD",
-        mode=execution_mode,
+        mode="LIVE_MT5",
         risk_profile=risk_profile,
         budget_usd=Decimal(f"{budget_usd:.2f}"),
         risk_per_trade_pct=Decimal(f"{eff_risk_pct:.3f}"),
@@ -197,13 +252,12 @@ async def start_trading_session(
         stage="SESSION_LIFECYCLE",
         decision="STARTED",
         summary=(
-            f"Started Autonomous {execution_mode} Session #{rec.id} ({risk_profile} · ${budget_usd:,.0f} · "
+            f"Started LIVE_MT5 Session #{rec.id} ({risk_profile} · Budget ${budget_usd:,.0f} · "
             f"Risk {eff_risk_pct:.2f}% · Max Loss {eff_max_loss_pct:.1f}% · {duration_minutes}m)."
         ),
         payload=snapshot,
     )
 
-    # Immediately execute first evaluation tick so Live Studio shows real action right away
     await tick_active_session(session)
     return await get_live_inspector_state(session)
 
@@ -259,207 +313,20 @@ async def stop_trading_session(
     return await get_live_inspector_state(session)
 
 
-async def _load_mt5_replay_candles(session: AsyncSession, limit: int = 250) -> list[dict[str, Any]]:
-    """Load real stored MT5 15m XAUUSD candles in chronological order for live studio & replay."""
-    stmt = (
-        select(MarketCandleRecord)
-        .where(
-            MarketCandleRecord.instrument == "XAUUSD",
-            MarketCandleRecord.timeframe == "15m",
-            MarketCandleRecord.source == "mt5",
-            MarketCandleRecord.is_complete.is_(True),
-        )
-        .order_by(desc(MarketCandleRecord.timestamp))
-        .limit(limit)
-    )
-    rows = list((await session.execute(stmt)).scalars().all())
-    rows.reverse()
-    return [
-        {
-            "id": r.id,
-            "timestamp": r.timestamp.isoformat(),
-            "open": float(r.open),
-            "high": float(r.high),
-            "low": float(r.low),
-            "close": float(r.close),
-            "volume": float(r.volume),
-        }
-        for r in rows
-    ]
-
-
-async def _tick_replay_demo_session(
-    session: AsyncSession,
-    rec: TradingSessionRecord,
-    budget: float,
-    risk_pct: float,
-    max_loss_usd: float,
-) -> dict[str, Any]:
-    """Advance 1 real MT5 candle in REPLAY_DEMO mode and autonomously OPEN / HOLD / TRAIL / CLOSE."""
-    candles = await _load_mt5_replay_candles(session, limit=250)
-    if len(candles) < 35:
-        return {"session_id": rec.id, "action": "NO_DATA"}
-
-    snap = dict(rec.config_snapshot or {})
-    cursor = int(snap.get("replay_cursor", 30))
-    if cursor >= len(candles):
-        cursor = 30
-    window = candles[: cursor + 1]
-    cur = window[-1]
-    prior10 = window[-11:-1]
-    don10_high = max(c["high"] for c in prior10)
-    closes = [c["close"] for c in window]
-    ema20 = sum(closes[-20:]) / min(20, len(closes))
-    trs = [
-        max(
-            window[i]["high"] - window[i]["low"],
-            abs(window[i]["high"] - window[i - 1]["close"]),
-            abs(window[i]["low"] - window[i - 1]["close"]),
-        )
-        for i in range(max(1, len(window) - 14), len(window))
-    ]
-    atr14 = max(sum(trs) / max(len(trs), 1), 1.5)
-    # Wilder-approx RSI(14)
-    diffs = [closes[i] - closes[i - 1] for i in range(max(1, len(closes) - 14), len(closes))]
-    avg_g = sum(max(d, 0.0) for d in diffs) / max(len(diffs), 1)
-    avg_l = sum(max(-d, 0.0) for d in diffs) / max(len(diffs), 1)
-    rsi14 = 100.0 if avg_l == 0 else (100.0 - 100.0 / (1.0 + avg_g / avg_l))
-
-    trend_bull = cur["close"] > ema20
-    brk_str = (cur["close"] - don10_high) / atr14
-    z = -0.20 + 0.35 * max(-2.0, min(3.0, brk_str)) + 0.25 * (1.0 if trend_bull else -1.0) + 0.15 * ((rsi14 - 50.0) / 50.0)
-    ai_prob = round(1.0 / (1.0 + (2.718281828 ** (-max(-10.0, min(10.0, z))))), 4)
-    ai_approved = ai_prob >= 0.402
-
-    mark_bid = cur["close"]
-    mark_ask = round(mark_bid + 0.30, 2)
-    now = datetime.now(timezone.utc)
-
-    open_pos = (
-        (await session.execute(select(PaperTradeRecord).where(PaperTradeRecord.status == "OPEN").limit(1)))
-        .scalars()
-        .first()
-    )
-
-    action = "HOLD"
-    cursor_target = "BTN_HOLD"
-    detail = f"Scanning real MT5 bar {cur['timestamp'][5:16]} (${mark_bid:.2f}) — waiting for breakout above ${don10_high:.2f}."
-
-    if open_pos is not None:
-        entry = float(open_pos.entry_price)
-        trail = float(open_pos.trailing_stop)
-        risk_pts = max(float(open_pos.initial_risk_pts), 0.5)
-        lots = float(open_pos.lots)
-        tp_level = round(entry + 2.0 * risk_pts, 2)
-
-        if cur["low"] <= trail:
-            exit_px = min(cur["open"], trail) if cur["open"] <= trail else trail
-            diff = exit_px - entry
-            realized_r = diff / risk_pts
-            realized_pnl = diff * lots * 100.0
-            open_pos.status = "CLOSED"
-            open_pos.exit_price = Decimal(f"{exit_px:.5f}")
-            open_pos.exit_time = now
-            open_pos.exit_reason = "replay_trailing_stop"
-            open_pos.realized_pnl_usd = Decimal(f"{realized_pnl:.2f}")
-            open_pos.realized_r = Decimal(f"{realized_r:.4f}")
-            action = "CLOSED"
-            cursor_target = "BTN_CLOSE"
-            detail = f"AI auto-closed BUY at trailing stop ${exit_px:.2f} ({realized_r:+.2f}R / ${realized_pnl:+.2f})."
-        elif cur["high"] >= tp_level:
-            diff = tp_level - entry
-            realized_r = diff / risk_pts
-            realized_pnl = diff * lots * 100.0
-            open_pos.status = "CLOSED"
-            open_pos.exit_price = Decimal(f"{tp_level:.5f}")
-            open_pos.exit_time = now
-            open_pos.exit_reason = "replay_take_profit_2R"
-            open_pos.realized_pnl_usd = Decimal(f"{realized_pnl:.2f}")
-            open_pos.realized_r = Decimal(f"{realized_r:.4f}")
-            action = "CLOSED"
-            cursor_target = "BTN_CLOSE"
-            detail = f"AI hit +2.0R Take-Profit at ${tp_level:.2f} (+${realized_pnl:.2f} realized profit!)."
-        else:
-            new_trail = round(cur["close"] - 1.5 * atr14, 2)
-            unr_pnl = (mark_bid - entry) * lots * 100.0
-            if new_trail > trail:
-                open_pos.trailing_stop = Decimal(f"{new_trail:.5f}")
-                action = "TRAIL_UPDATED"
-                cursor_target = "BTN_TRAIL"
-                detail = f"AI tightened Chandelier SL to ${new_trail:.2f} (Live P&L: {unr_pnl:+.2f} USD)."
-            else:
-                action = "HOLD"
-                cursor_target = "BTN_HOLD"
-                detail = f"AI holding BUY {lots:.2f} lots @ ${entry:.2f} (Mark ${mark_bid:.2f} · P&L {unr_pnl:+.2f} USD · SL ${trail:.2f})."
-    elif not rec.kill_flag and trend_bull and cur["close"] > don10_high and ai_approved:
-        risk_pts = round(max(1.8 * atr14, 2.5), 2)
-        risk_usd = max(10.0, budget * (risk_pct / 100.0))
-        lots = max(0.01, round(risk_usd / (risk_pts * 100.0), 2))
-        sl = round(mark_ask - risk_pts, 2)
-        tp = round(mark_ask + 2.0 * risk_pts, 2)
-        new_trade = PaperTradeRecord(
-            strategy_id="s3_e_replay_demo",
-            instrument="XAUUSD",
-            side="BUY",
-            status="OPEN",
-            entry_price=Decimal(f"{mark_ask:.5f}"),
-            stop_loss=Decimal(f"{sl:.5f}"),
-            trailing_stop=Decimal(f"{sl:.5f}"),
-            initial_risk_pts=Decimal(f"{risk_pts:.5f}"),
-            lots=Decimal(f"{lots:.4f}"),
-            risk_usd=Decimal(f"{risk_usd:.2f}"),
-            ai_win_prob=Decimal(f"{ai_prob:.4f}"),
-            entry_time=now,
-            notes=f"Auto AI Replay BUY on MT5 bar {cur['timestamp']} (TP ${tp:.2f})",
-        )
-        session.add(new_trade)
-        action = "OPENED"
-        cursor_target = "BTN_BUY"
-        detail = f"AI auto-opened BUY {lots:.2f} lots @ ${mark_ask:.2f} · SL ${sl:.2f} · TP ${tp:.2f} (AI P(win) {ai_prob*100:.1f}%)."
-
-    # Advance replay cursor & persist snapshot
-    snap["replay_cursor"] = cursor + 1 if (cursor + 1) < len(candles) else 30
-    snap["replay_mark_bid"] = mark_bid
-    snap["replay_mark_ask"] = mark_ask
-    snap["replay_bar_ts"] = cur["timestamp"]
-    snap["replay_don_high"] = round(don10_high, 2)
-    snap["replay_ema20"] = round(ema20, 2)
-    snap["replay_rsi14"] = round(rsi14, 1)
-    snap["replay_atr14"] = round(atr14, 2)
-    snap["replay_ai_prob"] = ai_prob
-    snap["last_cursor_target"] = cursor_target
-    snap["last_action"] = action
-    snap["last_detail"] = detail
-    rec.config_snapshot = snap
+async def reset_paper_ledger(session: AsyncSession) -> dict[str, Any]:
+    """Clear simulated paper_trades and historical trace logs when no session is RUNNING."""
+    active = await _get_active_session(session)
+    if active is not None:
+        raise SessionEngineError("Stop the active session before resetting the paper ledger.")
+    await session.execute(delete(PaperTradeRecord))
+    await session.execute(delete(BotExecutionTraceRecord))
+    await session.execute(delete(TradingSessionRecord))
     await session.flush()
-
-    stage = "EXECUTION" if action in ("OPENED", "CLOSED", "TRAIL_UPDATED") else "MARKET_SCAN"
-    await _append_trace(
-        session,
-        session_id=rec.id,
-        stage=stage,
-        decision=action,
-        summary=detail,
-        payload={
-            "mode": "REPLAY_DEMO",
-            "cursor_target": cursor_target,
-            "bar_index": cursor,
-            "bar_timestamp": cur["timestamp"],
-            "price": mark_bid,
-            "donchian_high": round(don10_high, 2),
-            "ema20": round(ema20, 2),
-            "rsi14": round(rsi14, 1),
-            "atr14": round(atr14, 2),
-            "ai_prob": ai_prob,
-            "action": action,
-            "detail": detail,
-        },
-    )
-    return {"session_id": rec.id, "action": action, "cursor_target": cursor_target}
+    return await get_live_inspector_state(session)
 
 
 async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
-    """Run one autonomous 6-stage evaluation tick on the currently RUNNING session."""
+    """Run one deterministic LIVE_MT5 evaluation tick on the currently RUNNING session."""
     rec = await _get_active_session(session)
     if rec is None or rec.state != "RUNNING":
         return None
@@ -469,7 +336,7 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
     risk_pct = float(rec.risk_per_trade_pct)
     max_loss_usd = budget * (float(rec.max_session_loss_pct) / 100.0)
 
-    # 1) Check schedule end time -> auto-close all positions and complete session
+    # 1) Schedule end check -> auto-close all paper positions and complete session
     if rec.scheduled_end and now >= rec.scheduled_end:
         rec.state = "CLOSING"
         close_res = await close_open_paper_trade(
@@ -489,16 +356,12 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
         )
         return {"session_id": rec.id, "action": "AUTO_COMPLETED"}
 
-    # 1b) If REPLAY_DEMO mode, step 1 real MT5 historical candle bar
-    if rec.mode == "REPLAY_DEMO":
-        return await _tick_replay_demo_session(session, rec, budget, risk_pct, max_loss_usd)
-
-    # 2) Run S3-E Market Scan + AI Meta-Labeler + Portfolio check
+    # 2) Live S3-E evaluation on real MT5 H4/D1 candles
     s3e = await evaluate_s3e_live(session, instrument=rec.instrument, source="mt5")
     portfolio = await get_paper_portfolio(session, starting_capital=budget, risk_pct=risk_pct)
     session_pnl = float(portfolio["realized_pnl_usd"]) + float(portfolio["unrealized_pnl_usd"])
 
-    # 3) Check max session loss guardrail
+    # 3) Max session loss guardrail
     if session_pnl <= -max_loss_usd:
         rec.kill_flag = True
         rec.state = "CLOSING"
@@ -515,7 +378,7 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
             stage="RISK_ENGINE",
             decision="EMERGENCY_STOP",
             summary=(
-                f"Max session loss limit (-${max_loss_usd:.2f}) breached (P&L ${session_pnl:.2f}). "
+                f"Max session loss (-${max_loss_usd:.2f}) breached (P&L ${session_pnl:.2f}). "
                 f"Auto-closed all positions & halted Session #{rec.id}."
             ),
             payload={"session_pnl_usd": session_pnl, "max_loss_usd": max_loss_usd, "close_result": close_res["detail"]},
@@ -533,52 +396,21 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
             allow_manual_entry=False,
         )
 
-    # 5) Record rich structured trace for the Live AI Bot Execution Inspector
     metrics = s3e.get("metrics") or {}
     trace_payload = {
-        "pipeline": {
-            "1_market_scan": {
-                "instrument": rec.instrument,
-                "h4_close": metrics.get("h4_close"),
-                "h4_donchian20_high": metrics.get("h4_donchian20_high"),
-                "d1_close": metrics.get("d1_close"),
-                "d1_ema20": metrics.get("d1_ema20"),
-                "d1_trend_bullish": metrics.get("d1_trend_bullish"),
-                "h4_rsi14": metrics.get("h4_rsi14"),
-                "h4_atr14": metrics.get("h4_atr14"),
-            },
-            "2_ai_meta_labeler": {
-                "p_win": s3e.get("ai_win_probability"),
-                "cutoff": s3e.get("ai_threshold"),
-                "approved": s3e.get("ai_approved"),
-                "signal": s3e.get("signal"),
-            },
-            "3_session_gate": {
-                "session_id": rec.id,
-                "state": rec.state,
-                "kill_flag": rec.kill_flag,
-                "remaining_sec": max(0, int((rec.scheduled_end - now).total_seconds())),
-            },
-            "4_risk_engine": {
-                "risk_profile": rec.risk_profile,
-                "budget_usd": budget,
-                "risk_per_trade_pct": risk_pct,
-                "max_loss_usd": round(max_loss_usd, 2),
-                "current_session_pnl_usd": round(session_pnl, 2),
-                "suggested_stop_loss": metrics.get("suggested_stop_loss"),
-                "initial_risk_pts": metrics.get("initial_risk_pts"),
-            },
-            "5_execution_gateway": {
-                "mode": "DEMO_PAPER_SIMULATION",
-                "action": step_res["action"],
-                "detail": step_res["detail"],
-            },
-            "6_reconcile": {
-                "open_positions": len(portfolio["open_positions"]),
-                "equity_usd": portfolio["equity_usd"],
-                "mark_bid": portfolio["mark_bid"],
-            },
-        }
+        "source": "mt5",
+        "latest_h4_timestamp": s3e.get("latest_h4_timestamp"),
+        "latest_d1_timestamp": s3e.get("latest_d1_timestamp"),
+        "s3e_signal": s3e.get("signal"),
+        "ai_win_probability": s3e.get("ai_win_probability"),
+        "ai_threshold": s3e.get("ai_threshold"),
+        "h4_close": metrics.get("h4_close"),
+        "h4_donchian20_high": metrics.get("h4_donchian20_high"),
+        "d1_close": metrics.get("d1_close"),
+        "d1_ema20": metrics.get("d1_ema20"),
+        "suggested_stop_loss": metrics.get("suggested_stop_loss"),
+        "action": step_res["action"],
+        "detail": step_res["detail"],
     }
 
     stage = "EXECUTION" if step_res["action"] in ("OPENED", "CLOSED", "TRAIL_UPDATED") else "MARKET_SCAN"
@@ -594,7 +426,7 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
 
 
 async def get_live_inspector_state(session: AsyncSession) -> dict[str, Any]:
-    """Return full real-time state for the Shared-Screen / DevTools Bot Execution Inspector."""
+    """Return 100% real, source-attributed live MT5 account, S3-E rule checks, candles, and traces."""
     active = await _get_active_session(session)
     latest = active
     if latest is None:
@@ -604,104 +436,128 @@ async def get_live_inspector_state(session: AsyncSession) -> dict[str, Any]:
             .first()
         )
 
-    budget = float(latest.budget_usd) if latest else 10000.0
-    risk_pct = float(latest.risk_per_trade_pct) if latest else 1.0
+    mt5_rec = await _get_latest_mt5_account(session)
+    mt5_account = _serialize_mt5_account(mt5_rec)
+
+    # Budget strictly from active/latest session if one exists; otherwise null (never invent a fake balance)
+    session_budget = float(active.budget_usd) if active else (float(latest.budget_usd) if latest else None)
+    session_risk_pct = float(active.risk_per_trade_pct) if active else (float(latest.risk_per_trade_pct) if latest else None)
 
     s3e = await evaluate_s3e_live(session, instrument="XAUUSD", source="mt5")
-    portfolio = await get_paper_portfolio(session, starting_capital=budget, risk_pct=risk_pct)
+    portfolio = await get_paper_portfolio(
+        session,
+        starting_capital=session_budget if session_budget is not None else 0.0,
+        risk_pct=session_risk_pct if session_risk_pct is not None else 1.0,
+    )
+    h4_candles = await _load_live_mt5_h4_candles(session, limit=48)
 
     traces_stmt = select(BotExecutionTraceRecord).order_by(desc(BotExecutionTraceRecord.id)).limit(40)
     traces = list((await session.execute(traces_stmt)).scalars().all())
 
-    metrics = s3e.get("metrics") or {}
-    pipeline_stages = [
+    metrics = s3e.get("metrics")
+    h4_ts = s3e.get("latest_h4_timestamp")
+    d1_ts = s3e.get("latest_d1_timestamp")
+
+    # Real, source-attributed rule-by-rule evaluation matrix (no fake states)
+    rule_checks: list[dict[str, Any]] = [
         {
-            "step": 1,
-            "id": "MARKET_SCAN",
-            "label": "Market Scan (MT5)",
-            "status": "PASS" if metrics else "WAIT",
-            "value": f"H4 ${metrics.get('h4_close', '—')} · D1 {'BULL' if metrics.get('d1_trend_bullish') else 'BEAR'}",
-        },
-        {
-            "step": 2,
-            "id": "AI_META",
-            "label": "AI Meta-Labeler",
-            "status": "PASS" if s3e.get("ai_approved") else "BLOCK",
-            "value": (
-                f"P(win) {s3e['ai_win_probability'] * 100:.1f}% >= {s3e['ai_threshold'] * 100:.1f}%"
-                if s3e.get("ai_win_probability") is not None
-                else "No score"
+            "id": "mt5_account",
+            "rule": "MT5 Terminal Connection",
+            "status": "PASS" if (mt5_account and mt5_account["is_fresh"]) else ("STALE" if mt5_account else "UNAVAILABLE"),
+            "observed": (
+                f"{mt5_account['server']} · {mt5_account['trade_mode']} · {mt5_account['currency']} {mt5_account['balance']:,.2f}"
+                if mt5_account
+                else "No MT5 account snapshot received"
             ),
+            "requirement": "MT5 bridge connected (snapshot <= 60s old)",
+            "source": mt5_account["source"] if mt5_account else "mt5_bridge (offline)",
+            "timestamp_utc": mt5_account["reported_at"] if mt5_account else None,
         },
         {
-            "step": 3,
-            "id": "SESSION_GATE",
-            "label": "Session Manager",
+            "id": "d1_trend",
+            "rule": "D1 Macro Trend Filter (Long-Only Guard)",
+            "status": "UNAVAILABLE" if not metrics else ("PASS" if metrics["d1_trend_bullish"] else "BLOCK"),
+            "observed": (
+                f"D1 Close ${metrics['d1_close']:.2f} vs EMA(20) ${metrics['d1_ema20']:.2f} "
+                f"({metrics['d1_close'] - metrics['d1_ema20']:+.2f})"
+                if metrics
+                else "Insufficient completed D1 candles"
+            ),
+            "requirement": "Completed D1 Close > D1 EMA(20)",
+            "source": f"market_candles (1d · {s3e['source']})",
+            "timestamp_utc": d1_ts,
+        },
+        {
+            "id": "h4_breakout",
+            "rule": "H4 Donchian(20) Breakout Trigger",
+            "status": (
+                "UNAVAILABLE"
+                if not metrics
+                else ("PASS" if metrics["h4_close"] > metrics["h4_donchian20_high"] else "WAIT")
+            ),
+            "observed": (
+                f"H4 Close ${metrics['h4_close']:.2f} vs 20-Bar High ${metrics['h4_donchian20_high']:.2f} "
+                f"({metrics['h4_close'] - metrics['h4_donchian20_high']:+.2f})"
+                if metrics
+                else "Insufficient completed H4 candles"
+            ),
+            "requirement": "Completed H4 Close > Prior 20-Bar High",
+            "source": f"market_candles (4h · {s3e['source']})",
+            "timestamp_utc": h4_ts,
+        },
+        {
+            "id": "ai_metalabel",
+            "rule": "AI Meta-Labeler Filter (S3-E Logistic)",
+            "status": (
+                "UNAVAILABLE"
+                if s3e.get("ai_win_probability") is None
+                else ("PASS" if s3e["ai_approved"] else "BLOCK")
+            ),
+            "observed": (
+                f"P(win) = {s3e['ai_win_probability'] * 100:.1f}%"
+                if s3e.get("ai_win_probability") is not None
+                else "No probability computed"
+            ),
+            "requirement": f"P(win) >= {s3e['ai_threshold'] * 100:.1f}% (causal base rate)",
+            "source": "s3e_live_evaluator (H4/D1 features)",
+            "timestamp_utc": h4_ts,
+        },
+        {
+            "id": "session_guard",
+            "rule": "Session Lifecycle & Kill Flags",
             "status": "PASS" if (active and active.state == "RUNNING" and not active.kill_flag) else "WAIT",
-            "value": f"{active.state} (#{active.id})" if active else "IDLE · NO ACTIVE SESSION",
+            "observed": (
+                f"Session #{active.id} {active.state} · Kill Flag {'ON' if active.kill_flag else 'OFF'}"
+                if active
+                else "No active session (IDLE)"
+            ),
+            "requirement": "Active session RUNNING & Kill Flag OFF",
+            "source": "trading_sessions (PostgreSQL)",
+            "timestamp_utc": active.started_at.isoformat() if (active and active.started_at) else None,
         },
         {
-            "step": 4,
-            "id": "RISK_ENGINE",
-            "label": "Risk Engine",
-            "status": "PASS" if (metrics and (not active or not active.kill_flag)) else "WAIT",
-            "value": f"{risk_pct:.1f}% risk · SL ${metrics.get('suggested_stop_loss', '—')}",
-        },
-        {
-            "step": 5,
-            "id": "EXECUTION",
-            "label": "Execution Gateway",
-            "status": "PASS" if s3e.get("signal") == "BUY_TRIGGER" else "HOLD",
-            "value": s3e.get("signal", "HOLD"),
-        },
-        {
-            "step": 6,
-            "id": "RECONCILE",
-            "label": "Reconciler (Demo)",
-            "status": "PASS",
-            "value": f"{len(portfolio['open_positions'])} open · ${portfolio['equity_usd']:,.2f}",
+            "id": "risk_sizing",
+            "rule": "ATR Stop-Loss & Exposure Sizing",
+            "status": "PASS" if metrics else "UNAVAILABLE",
+            "observed": (
+                f"2.0× ATR(14) = ${metrics['initial_risk_pts']:.2f}/oz · Proposed SL ${metrics['suggested_stop_loss']:.2f}"
+                if metrics
+                else "No ATR(14) available"
+            ),
+            "requirement": "ATR stop clamped [$1.50, $120.00] · Max hold 30 H4 bars",
+            "source": f"market_candles (4h · {s3e['source']})",
+            "timestamp_utc": h4_ts,
         },
     ]
 
-    all_candles = await _load_mt5_replay_candles(session, limit=250)
-    is_replay = active is not None and active.mode == "REPLAY_DEMO"
-    snap = dict((active.config_snapshot if active else (latest.config_snapshot if latest else {})) or {})
-    if is_replay and all_candles:
-        cur_idx = min(len(all_candles), max(30, int(snap.get("replay_cursor", 30))))
-        chart_candles = all_candles[max(0, cur_idx - 42) : cur_idx]
-        # Override unrealized P&L & equity against current replay bar mark price so balance ticks live!
-        replay_bid = float(snap.get("replay_mark_bid", chart_candles[-1]["close"]))
-        portfolio["mark_bid"] = replay_bid
-        portfolio["mark_ask"] = round(replay_bid + 0.30, 2)
-        unr_total = 0.0
-        for op in portfolio["open_positions"]:
-            diff = replay_bid - float(op["entry_price"])
-            op["unrealized_r"] = round(diff / max(float(op["initial_risk_pts"]), 0.01), 4)
-            op["unrealized_pnl_usd"] = round(diff * float(op["lots"]) * 100.0, 2)
-            unr_total += op["unrealized_pnl_usd"]
-        portfolio["unrealized_pnl_usd"] = round(unr_total, 2)
-        portfolio["equity_usd"] = round(budget + float(portfolio["realized_pnl_usd"]) + unr_total, 2)
-    else:
-        chart_candles = all_candles[-42:]
-
     return {
+        "mt5_account": mt5_account,
         "active_session": _serialize_session(active) if active else None,
         "latest_session": _serialize_session(latest) if latest else None,
-        "pipeline_stages": pipeline_stages,
+        "rule_checks": rule_checks,
         "s3e_live": s3e,
         "portfolio": portfolio,
-        "chart_candles": chart_candles,
-        "studio_cursor": {
-            "target": snap.get("last_cursor_target", "BTN_HOLD"),
-            "action": snap.get("last_action", "HOLD"),
-            "detail": snap.get("last_detail", s3e.get("reason", "Monitoring XAUUSD live feed...")),
-            "mode": active.mode if active else "LIVE_MT5",
-            "don_high": snap.get("replay_don_high") if is_replay else metrics.get("h4_donchian20_high"),
-            "ema20": snap.get("replay_ema20") if is_replay else metrics.get("d1_ema20"),
-            "rsi14": snap.get("replay_rsi14") if is_replay else metrics.get("h4_rsi14"),
-            "atr14": snap.get("replay_atr14") if is_replay else metrics.get("h4_atr14"),
-            "ai_prob": snap.get("replay_ai_prob") if is_replay else s3e.get("ai_win_probability"),
-        },
+        "h4_candles": h4_candles,
         "traces": [_serialize_trace(t) for t in traces],
         "risk_profiles": RISK_PROFILES,
     }
