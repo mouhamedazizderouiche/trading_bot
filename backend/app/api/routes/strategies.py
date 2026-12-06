@@ -26,6 +26,7 @@ from app.domains.strategy.services import (
 )
 from app.infrastructure.database.session import get_db
 from app.domains.strategy.services.signal_evaluator import StrategyEvaluationError
+from app.domains.strategy.services.s3e_live_evaluator import evaluate_s3e_live
 
 
 router = APIRouter(dependencies=[Depends(get_current_admin)],
@@ -48,6 +49,14 @@ def _raise_strategy_http_error(exc: Exception) -> None:
         ) from exc
 
     raise exc
+
+
+@router.get("/s3e/live-evaluation")
+async def get_s3e_live_evaluation_endpoint(
+    source: str = Query(default="mt5", min_length=1, max_length=64),
+    session: AsyncSession = Depends(get_db),
+):
+    return await evaluate_s3e_live(session, instrument="XAUUSD", source=source)
 
 
 @router.post(
