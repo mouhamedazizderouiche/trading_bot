@@ -27,7 +27,14 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import MetaTrader5 as mt5
 
-from mt5_time import mt5_epoch_ms_to_utc
+from mt5_time import (
+    DEFAULT_MT5_SERVER_TZ,
+    detect_live_server_offset_sec,
+    mt5_epoch_ms_to_utc,
+    resolve_server_tz,
+    server_epoch_ms_to_utc,
+    server_epoch_to_utc,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -243,7 +250,12 @@ def push_latest_quote(symbol: str, last_tick_msc: int) -> int:
     if tick_msc <= last_tick_msc:
         return last_tick_msc
 
-    ts = mt5_epoch_ms_to_utc(tick_msc)
+    server_tz = resolve_server_tz(os.getenv("MT5_SERVER_TZ", DEFAULT_MT5_SERVER_TZ))
+    if server_tz == "AUTO":
+        offset_sec = detect_live_server_offset_sec(tick_msc // 1000)
+        ts = mt5_epoch_ms_to_utc(tick_msc - offset_sec * 1000)
+    else:
+        ts = server_epoch_ms_to_utc(tick_msc, server_tz)
     payload = {
         "instrument": INSTRUMENT,
         "bid": _decimal_str(tick.bid),
@@ -251,6 +263,8 @@ def push_latest_quote(symbol: str, last_tick_msc: int) -> int:
         "timestamp": ts.isoformat(),
         "source": SOURCE,
         "sequence": tick_msc,
+        "broker_epoch_raw": tick_msc,
+        "broker_server_tz": server_tz,
     }
     try:
         _post_json(QUOTE_API_URL, payload)
@@ -274,8 +288,10 @@ def sync_all_candles(symbol: str, count: int) -> None:
 
         ordered = sorted(rates, key=lambda r: int(r["time"]))
         inserted = 0
+        server_tz = resolve_server_tz(os.getenv("MT5_SERVER_TZ", DEFAULT_MT5_SERVER_TZ))
         for row in ordered:
-            ts = datetime.fromtimestamp(int(row["time"]), tz=timezone.utc)
+            raw_epoch = int(row["time"])
+            ts = server_epoch_to_utc(raw_epoch, server_tz if server_tz != "AUTO" else DEFAULT_MT5_SERVER_TZ)
             payload = {
                 "instrument": INSTRUMENT,
                 "timeframe": tf_label,
@@ -287,6 +303,8 @@ def sync_all_candles(symbol: str, count: int) -> None:
                 "volume": _decimal_str(int(row["tick_volume"])),
                 "source": SOURCE,
                 "is_complete": True,
+                "broker_epoch_raw": raw_epoch,
+                "broker_server_tz": server_tz,
             }
             try:
                 status_code = _post_json(CANDLE_API_URL, payload)
