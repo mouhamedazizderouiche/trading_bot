@@ -72,7 +72,7 @@ Verified across **300 seeds per level** (`B = 2000`, `245` calendar-month blocks
 
 - **Exact Reconciliation of K6 (`92.0%`) vs. Analytic (`~77%` / `68.4%`):**
   1. **50-seed sampling variance (`+12.0%`):** K6's 50-seed draw averaged `+5.66R/yr` instead of `+5.00R/yr`. Expanding to 300 seeds (`realized = +5.08R/yr`) brings empirical power directly down from `92.0%` to **`80.00%`**.
-  2. **Right-skewness under percentile bootstrap (`+3.75%`):** Exponential winner right-skew shifts the lower 2.5th percentile closer to zero than `-1.96 * SE`, adding `+3.75%` power (`80.00%` vs `76.25%` Normal `rho=0`), matching the null FPR (`3.33%` vs `2.50%`).
+  2. **Right-skewness under percentile bootstrap (`+3.75%`):** K6's 92% power came mainly from its harness using `sigma_R ~ 1.45` (L1 uses `1.63`), not only seed noise. The bootstrap's extra power vs the Normal analytic comes with a null false-positive rate of `3.33%`, so the conservative planning power is **`68.4%`**.
   3. **Conservative trade-level AR(1) ESS penalty (`-8.5%`):** Applying full trade-to-trade `rho = 0.10` (`N_eff = 443.5`) yields the conservative analytic planning bound **`68.4%` (`UNDERPOWERED`)**, whereas intra-month clustering in K6/L1 induces milder variance inflation (`80.0%`).
 
 ### 3.4 Pre-Declared L3 Running Decision & Minimum Trade Count
