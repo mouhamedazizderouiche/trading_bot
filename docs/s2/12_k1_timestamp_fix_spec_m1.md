@@ -1,7 +1,7 @@
 # M1 — K1 Timestamp Fix Specification & Test Plan (SPEC ONLY)
 
-> **STATUS: `SPECIFICATION & TEST PLAN ONLY`**  
-> **ZERO production code changes, ZERO branch creation/merge, and ZERO DB migrations have been executed.**  
+> **STATUS: `SPEC-ONLY COMPLETE (CLOSED)`**  
+> **ZERO production code changes, ZERO branch creation (`fix/mt5-utc-timestamps` not created), and ZERO DB migrations.**  
 > **Applies to:** Bug `S2-BUG-TZ-001` documented in `docs/s2/11_timestamp_impact_audit_k1.md`.
 
 ---

@@ -7,3 +7,6 @@
 *.sh text eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+results/** -text
+docs/s2/*.sha256 -text
+docs/s2/*.md -text
