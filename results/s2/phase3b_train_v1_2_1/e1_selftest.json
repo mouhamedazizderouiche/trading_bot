@@ -1,0 +1,97 @@
+{
+  "passed": true,
+  "planted_edge": {
+    "20261128": {
+      "block_ci95": [
+        "1.7071",
+        "1.7071"
+      ],
+      "net_expectancy_r": "1.7071",
+      "pass_edge_detected": true,
+      "placebo_net_r": "-1.0471",
+      "random_p95_r": "0.9993",
+      "trades": 60
+    },
+    "20261202": {
+      "block_ci95": [
+        "1.7071",
+        "1.7071"
+      ],
+      "net_expectancy_r": "1.7071",
+      "pass_edge_detected": true,
+      "placebo_net_r": "-1.0471",
+      "random_p95_r": "0.9420",
+      "trades": 60
+    }
+  },
+  "random_walk": {
+    "20261128": {
+      "s2_a_trend_pullback": {
+        "block_ci95": [
+          "-0.1190",
+          "0.1595"
+        ],
+        "dsr_prob": "0.2890",
+        "net_expectancy_r": "0.0051",
+        "pass_no_false_edge": true,
+        "trades": 73
+      },
+      "s2_b_pullback_window": {
+        "block_ci95": [
+          "-0.1205",
+          "0.0254"
+        ],
+        "dsr_prob": "0.1098",
+        "net_expectancy_r": "-0.0454",
+        "pass_no_false_edge": true,
+        "trades": 212
+      },
+      "s2_c_session_breakout": {
+        "block_ci95": [
+          "-0.2361",
+          "0.0760"
+        ],
+        "dsr_prob": "0.0563",
+        "net_expectancy_r": "-0.0693",
+        "pass_no_false_edge": true,
+        "trades": 204
+      }
+    },
+    "20261202": {
+      "s2_a_trend_pullback": {
+        "block_ci95": [
+          "-0.3710",
+          "0.0395"
+        ],
+        "dsr_prob": "0.0248",
+        "net_expectancy_r": "-0.1594",
+        "pass_no_false_edge": true,
+        "trades": 69
+      },
+      "s2_b_pullback_window": {
+        "block_ci95": [
+          "-0.1951",
+          "0.0326"
+        ],
+        "dsr_prob": "0.0483",
+        "net_expectancy_r": "-0.0750",
+        "pass_no_false_edge": true,
+        "trades": 195
+      },
+      "s2_c_session_breakout": {
+        "block_ci95": [
+          "-0.1683",
+          "0.0129"
+        ],
+        "dsr_prob": "0.0453",
+        "net_expectancy_r": "-0.0741",
+        "pass_no_false_edge": true,
+        "trades": 206
+      }
+    }
+  },
+  "seeds": [
+    20261128,
+    20261202
+  ]
+}

@@ -1,0 +1,13 @@
+strategy_id,partition,total_candles,buy_signals,sell_signals,hold_signals,directional_signals,upper_bound_trade_estimate,spacing_bars,spaced_signal_count,mde_spaced_sigma_1_0,mde_spaced_sigma_1_25,mde_spaced_sigma_1_5,sigma_assumption_note,sample_status
+s2_a_trend_pullback,training,54669,247,199,54223,446,446,36,106,0.2720,0.3400,0.4079,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_a_trend_pullback,validation,22881,83,172,22626,255,255,36,65,0.3473,0.4341,0.5209,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_a_trend_pullback,pooled_train_val,77550,330,371,76849,701,701,36,171,0.2141,0.2677,0.3212,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_b_pullback_window,training,54669,559,404,53706,963,963,24,525,0.1222,0.1528,0.1833,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",OK
+s2_b_pullback_window,validation,22881,197,255,22429,452,452,24,238,0.1815,0.2269,0.2722,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_b_pullback_window,pooled_train_val,77550,756,659,76135,1415,1415,24,763,0.1014,0.1267,0.1521,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",OK
+s2_c_session_breakout,training,54669,1149,797,52723,1946,1946,36,463,0.1301,0.1627,0.1952,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",OK
+s2_c_session_breakout,validation,22881,405,411,22065,816,816,36,211,0.1928,0.2409,0.2891,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_c_session_breakout,pooled_train_val,77550,1554,1208,74788,2762,2762,36,674,0.1079,0.1348,0.1618,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",OK
+s2_d_range_reversion,training,54669,0,11,54658,11,11,18,9,0.9333,1.1667,1.4000,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_d_range_reversion,validation,22881,3,1,22877,4,4,18,3,1.6166,2.0207,2.4249,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED
+s2_d_range_reversion,pooled_train_val,77550,3,12,77535,15,15,18,12,0.8083,1.0104,1.2124,"sigma_R in {1.0, 1.25, 1.5} is an assumed per-trade R std dev, not observed.",INSUFFICIENT SAMPLE EXPECTED

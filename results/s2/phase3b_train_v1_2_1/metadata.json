@@ -1,0 +1,15 @@
+{
+  "dataset_sha256": "2f5de132d11395b829d0622be4c1ac61589f0896bf6774b9c36e317c868172f3",
+  "git_commit": "986f89ab110b01772579e8433ea8dfa64811f5ed",
+  "manifest_file": "docs/s2/MANIFEST_v1.2.1.sha256",
+  "manifest_sha256": "3a67bc42ccdd972fb2ba92fb658276958104c097ed8c1168babb2047d866cb03",
+  "oos_touched": false,
+  "partition": "training",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "protocol_sha256": "196c1e6ae75bdf58a3d9ccc4ae8c2f7ab1f2846d46c7171e451e6d1bcc4ab30f",
+  "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "s2_d_status": "NOT TESTABLE (excluded, 0 trials)",
+  "stage": "phase3b_training_only",
+  "timestamp_utc": "2026-12-02T07:09:36.586915+00:00",
+  "validation_touched": false
+}

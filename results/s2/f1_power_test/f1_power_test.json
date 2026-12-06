@@ -1,0 +1,1704 @@
+{
+  "test": "F1_synthetic_harness_power_test",
+  "real_data_used": false,
+  "trials_consumed": 0,
+  "cost_model": "25pt spread + 5pt/side slippage + $7.00/lot RT commission (ESTIMATE_UNVERIFIED)",
+  "trades_per_run": 740,
+  "iso_weeks": 37,
+  "bootstrap_draws": 2000,
+  "seeds": [
+    20261200,
+    20261201,
+    20261202,
+    20261203,
+    20261204,
+    20261205,
+    20261206,
+    20261207,
+    20261208,
+    20261209,
+    20261210,
+    20261211,
+    20261212,
+    20261213,
+    20261214,
+    20261215,
+    20261216,
+    20261217,
+    20261218,
+    20261219
+  ],
+  "timestamp_utc": "2026-12-02T22:44:58.001269+00:00",
+  "results_by_edge": {
+    "+0.00R": {
+      "target_net_edge_r": 0.0,
+      "seeds_count": 20,
+      "mean_trades": 740,
+      "mean_realized_net_r": 0.0151,
+      "mean_sigma_r": 1.2642,
+      "block_detection_count": 2,
+      "block_detection_rate_pct": 10.0,
+      "plain_detection_count": 1,
+      "plain_detection_rate_pct": 5.0,
+      "analytical_mde_80pct_r": 0.1301,
+      "seed_runs": [
+        {
+          "seed": 20261200,
+          "trades": 740,
+          "net_expectancy_r": -0.0722,
+          "sigma_r": 1.2353,
+          "block_ci95": [
+            -0.1745,
+            0.0294
+          ],
+          "plain_ci95": [
+            -0.1588,
+            0.0101
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261201,
+          "trades": 740,
+          "net_expectancy_r": 0.0887,
+          "sigma_r": 1.2784,
+          "block_ci95": [
+            0.0109,
+            0.1664
+          ],
+          "plain_ci95": [
+            -0.001,
+            0.1769
+          ],
+          "detected_block": true,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261202,
+          "trades": 740,
+          "net_expectancy_r": -0.01,
+          "sigma_r": 1.2572,
+          "block_ci95": [
+            -0.0894,
+            0.0742
+          ],
+          "plain_ci95": [
+            -0.1034,
+            0.0843
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261203,
+          "trades": 740,
+          "net_expectancy_r": 0.0085,
+          "sigma_r": 1.2731,
+          "block_ci95": [
+            -0.0879,
+            0.1069
+          ],
+          "plain_ci95": [
+            -0.0788,
+            0.0993
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261204,
+          "trades": 740,
+          "net_expectancy_r": -0.0041,
+          "sigma_r": 1.2558,
+          "block_ci95": [
+            -0.1072,
+            0.1013
+          ],
+          "plain_ci95": [
+            -0.0947,
+            0.09
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261205,
+          "trades": 740,
+          "net_expectancy_r": -0.039,
+          "sigma_r": 1.2508,
+          "block_ci95": [
+            -0.1204,
+            0.0472
+          ],
+          "plain_ci95": [
+            -0.1313,
+            0.0517
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261206,
+          "trades": 740,
+          "net_expectancy_r": -0.0314,
+          "sigma_r": 1.2412,
+          "block_ci95": [
+            -0.1131,
+            0.0577
+          ],
+          "plain_ci95": [
+            -0.1203,
+            0.0547
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261207,
+          "trades": 740,
+          "net_expectancy_r": -0.0021,
+          "sigma_r": 1.2522,
+          "block_ci95": [
+            -0.0888,
+            0.0834
+          ],
+          "plain_ci95": [
+            -0.0954,
+            0.0914
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261208,
+          "trades": 740,
+          "net_expectancy_r": 0.0622,
+          "sigma_r": 1.2715,
+          "block_ci95": [
+            -0.0222,
+            0.146
+          ],
+          "plain_ci95": [
+            -0.0246,
+            0.1527
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261209,
+          "trades": 740,
+          "net_expectancy_r": 0.0539,
+          "sigma_r": 1.2875,
+          "block_ci95": [
+            -0.0541,
+            0.1596
+          ],
+          "plain_ci95": [
+            -0.0443,
+            0.1469
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261210,
+          "trades": 740,
+          "net_expectancy_r": 0.0356,
+          "sigma_r": 1.2596,
+          "block_ci95": [
+            -0.0365,
+            0.1076
+          ],
+          "plain_ci95": [
+            -0.0563,
+            0.1253
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261211,
+          "trades": 740,
+          "net_expectancy_r": 0.0249,
+          "sigma_r": 1.2732,
+          "block_ci95": [
+            -0.0633,
+            0.1157
+          ],
+          "plain_ci95": [
+            -0.0668,
+            0.1168
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261212,
+          "trades": 740,
+          "net_expectancy_r": 0.0037,
+          "sigma_r": 1.2566,
+          "block_ci95": [
+            -0.0618,
+            0.0704
+          ],
+          "plain_ci95": [
+            -0.0806,
+            0.0987
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261213,
+          "trades": 740,
+          "net_expectancy_r": 0.1018,
+          "sigma_r": 1.2892,
+          "block_ci95": [
+            0.0125,
+            0.1967
+          ],
+          "plain_ci95": [
+            0.0105,
+            0.1948
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261214,
+          "trades": 740,
+          "net_expectancy_r": 0.0715,
+          "sigma_r": 1.2926,
+          "block_ci95": [
+            -0.0176,
+            0.1588
+          ],
+          "plain_ci95": [
+            -0.0226,
+            0.1689
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261215,
+          "trades": 740,
+          "net_expectancy_r": -0.0152,
+          "sigma_r": 1.2433,
+          "block_ci95": [
+            -0.0913,
+            0.0689
+          ],
+          "plain_ci95": [
+            -0.1048,
+            0.0745
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261216,
+          "trades": 740,
+          "net_expectancy_r": 0.0372,
+          "sigma_r": 1.2654,
+          "block_ci95": [
+            -0.0463,
+            0.1262
+          ],
+          "plain_ci95": [
+            -0.0531,
+            0.1269
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261217,
+          "trades": 740,
+          "net_expectancy_r": -0.0129,
+          "sigma_r": 1.2551,
+          "block_ci95": [
+            -0.1082,
+            0.0912
+          ],
+          "plain_ci95": [
+            -0.1065,
+            0.0754
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261218,
+          "trades": 740,
+          "net_expectancy_r": -0.0603,
+          "sigma_r": 1.2447,
+          "block_ci95": [
+            -0.1361,
+            0.0173
+          ],
+          "plain_ci95": [
+            -0.1506,
+            0.028
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261219,
+          "trades": 740,
+          "net_expectancy_r": 0.0608,
+          "sigma_r": 1.3007,
+          "block_ci95": [
+            -0.0273,
+            0.1504
+          ],
+          "plain_ci95": [
+            -0.0374,
+            0.1604
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        }
+      ]
+    },
+    "+0.05R": {
+      "target_net_edge_r": 0.05,
+      "seeds_count": 20,
+      "mean_trades": 740,
+      "mean_realized_net_r": 0.0631,
+      "mean_sigma_r": 1.2807,
+      "block_detection_count": 7,
+      "block_detection_rate_pct": 35.0,
+      "plain_detection_count": 7,
+      "plain_detection_rate_pct": 35.0,
+      "analytical_mde_80pct_r": 0.1318,
+      "seed_runs": [
+        {
+          "seed": 20261200,
+          "trades": 740,
+          "net_expectancy_r": -0.0195,
+          "sigma_r": 1.2576,
+          "block_ci95": [
+            -0.1205,
+            0.0801
+          ],
+          "plain_ci95": [
+            -0.1091,
+            0.0639
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261201,
+          "trades": 740,
+          "net_expectancy_r": 0.1252,
+          "sigma_r": 1.289,
+          "block_ci95": [
+            0.0453,
+            0.2073
+          ],
+          "plain_ci95": [
+            0.0326,
+            0.218
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261202,
+          "trades": 740,
+          "net_expectancy_r": 0.059,
+          "sigma_r": 1.282,
+          "block_ci95": [
+            -0.013,
+            0.135
+          ],
+          "plain_ci95": [
+            -0.0371,
+            0.1508
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261203,
+          "trades": 740,
+          "net_expectancy_r": 0.0733,
+          "sigma_r": 1.2953,
+          "block_ci95": [
+            -0.0265,
+            0.1711
+          ],
+          "plain_ci95": [
+            -0.0131,
+            0.1659
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261204,
+          "trades": 740,
+          "net_expectancy_r": 0.0729,
+          "sigma_r": 1.2828,
+          "block_ci95": [
+            -0.0209,
+            0.1603
+          ],
+          "plain_ci95": [
+            -0.0167,
+            0.1707
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261205,
+          "trades": 740,
+          "net_expectancy_r": -0.0147,
+          "sigma_r": 1.2606,
+          "block_ci95": [
+            -0.1025,
+            0.0725
+          ],
+          "plain_ci95": [
+            -0.1088,
+            0.0784
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261206,
+          "trades": 740,
+          "net_expectancy_r": 0.0254,
+          "sigma_r": 1.263,
+          "block_ci95": [
+            -0.0536,
+            0.1115
+          ],
+          "plain_ci95": [
+            -0.0625,
+            0.1153
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261207,
+          "trades": 740,
+          "net_expectancy_r": 0.0344,
+          "sigma_r": 1.2656,
+          "block_ci95": [
+            -0.0589,
+            0.1276
+          ],
+          "plain_ci95": [
+            -0.057,
+            0.1278
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261208,
+          "trades": 740,
+          "net_expectancy_r": 0.1068,
+          "sigma_r": 1.2853,
+          "block_ci95": [
+            0.0192,
+            0.1955
+          ],
+          "plain_ci95": [
+            0.0151,
+            0.1964
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261209,
+          "trades": 740,
+          "net_expectancy_r": 0.1066,
+          "sigma_r": 1.3038,
+          "block_ci95": [
+            -0.003,
+            0.2153
+          ],
+          "plain_ci95": [
+            0.0077,
+            0.2015
+          ],
+          "detected_block": false,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261210,
+          "trades": 740,
+          "net_expectancy_r": 0.0802,
+          "sigma_r": 1.2744,
+          "block_ci95": [
+            0.0139,
+            0.1467
+          ],
+          "plain_ci95": [
+            -0.0145,
+            0.1735
+          ],
+          "detected_block": true,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261211,
+          "trades": 740,
+          "net_expectancy_r": 0.1019,
+          "sigma_r": 1.2981,
+          "block_ci95": [
+            0.0183,
+            0.185
+          ],
+          "plain_ci95": [
+            0.0094,
+            0.196
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261212,
+          "trades": 740,
+          "net_expectancy_r": 0.0483,
+          "sigma_r": 1.2726,
+          "block_ci95": [
+            -0.0198,
+            0.122
+          ],
+          "plain_ci95": [
+            -0.0391,
+            0.1389
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261213,
+          "trades": 740,
+          "net_expectancy_r": 0.1464,
+          "sigma_r": 1.3014,
+          "block_ci95": [
+            0.0589,
+            0.2418
+          ],
+          "plain_ci95": [
+            0.0558,
+            0.241
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261214,
+          "trades": 740,
+          "net_expectancy_r": 0.1161,
+          "sigma_r": 1.3059,
+          "block_ci95": [
+            0.0206,
+            0.2073
+          ],
+          "plain_ci95": [
+            0.0249,
+            0.2115
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261215,
+          "trades": 740,
+          "net_expectancy_r": 0.0132,
+          "sigma_r": 1.2542,
+          "block_ci95": [
+            -0.0623,
+            0.0965
+          ],
+          "plain_ci95": [
+            -0.0782,
+            0.1062
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261216,
+          "trades": 740,
+          "net_expectancy_r": 0.0858,
+          "sigma_r": 1.2813,
+          "block_ci95": [
+            -0.0011,
+            0.1717
+          ],
+          "plain_ci95": [
+            -0.0045,
+            0.1778
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261217,
+          "trades": 740,
+          "net_expectancy_r": 0.0357,
+          "sigma_r": 1.2732,
+          "block_ci95": [
+            -0.0673,
+            0.1411
+          ],
+          "plain_ci95": [
+            -0.0564,
+            0.1239
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261218,
+          "trades": 740,
+          "net_expectancy_r": -0.036,
+          "sigma_r": 1.255,
+          "block_ci95": [
+            -0.1114,
+            0.0416
+          ],
+          "plain_ci95": [
+            -0.1271,
+            0.0529
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261219,
+          "trades": 740,
+          "net_expectancy_r": 0.1013,
+          "sigma_r": 1.3131,
+          "block_ci95": [
+            0.0098,
+            0.1909
+          ],
+          "plain_ci95": [
+            0.0037,
+            0.2021
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        }
+      ]
+    },
+    "+0.10R": {
+      "target_net_edge_r": 0.1,
+      "seeds_count": 20,
+      "mean_trades": 740,
+      "mean_realized_net_r": 0.1148,
+      "mean_sigma_r": 1.2961,
+      "block_detection_count": 13,
+      "block_detection_rate_pct": 65.0,
+      "plain_detection_count": 13,
+      "plain_detection_rate_pct": 65.0,
+      "analytical_mde_80pct_r": 0.1334,
+      "seed_runs": [
+        {
+          "seed": 20261200,
+          "trades": 740,
+          "net_expectancy_r": 0.0332,
+          "sigma_r": 1.2772,
+          "block_ci95": [
+            -0.077,
+            0.1463
+          ],
+          "plain_ci95": [
+            -0.0585,
+            0.1177
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261201,
+          "trades": 740,
+          "net_expectancy_r": 0.1698,
+          "sigma_r": 1.3004,
+          "block_ci95": [
+            0.0912,
+            0.2506
+          ],
+          "plain_ci95": [
+            0.0736,
+            0.2602
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261202,
+          "trades": 740,
+          "net_expectancy_r": 0.1319,
+          "sigma_r": 1.3036,
+          "block_ci95": [
+            0.0582,
+            0.2154
+          ],
+          "plain_ci95": [
+            0.0346,
+            0.2253
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261203,
+          "trades": 740,
+          "net_expectancy_r": 0.1423,
+          "sigma_r": 1.3149,
+          "block_ci95": [
+            0.0425,
+            0.237
+          ],
+          "plain_ci95": [
+            0.0523,
+            0.2335
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261204,
+          "trades": 740,
+          "net_expectancy_r": 0.1013,
+          "sigma_r": 1.2915,
+          "block_ci95": [
+            0.0063,
+            0.1933
+          ],
+          "plain_ci95": [
+            0.01,
+            0.1971
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261205,
+          "trades": 740,
+          "net_expectancy_r": 0.038,
+          "sigma_r": 1.28,
+          "block_ci95": [
+            -0.0446,
+            0.1259
+          ],
+          "plain_ci95": [
+            -0.0595,
+            0.1321
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261206,
+          "trades": 740,
+          "net_expectancy_r": 0.0619,
+          "sigma_r": 1.2756,
+          "block_ci95": [
+            -0.0171,
+            0.1462
+          ],
+          "plain_ci95": [
+            -0.027,
+            0.1515
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261207,
+          "trades": 740,
+          "net_expectancy_r": 0.0668,
+          "sigma_r": 1.2766,
+          "block_ci95": [
+            -0.033,
+            0.1608
+          ],
+          "plain_ci95": [
+            -0.0271,
+            0.1591
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261208,
+          "trades": 740,
+          "net_expectancy_r": 0.1636,
+          "sigma_r": 1.3004,
+          "block_ci95": [
+            0.0727,
+            0.2515
+          ],
+          "plain_ci95": [
+            0.0692,
+            0.2567
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261209,
+          "trades": 740,
+          "net_expectancy_r": 0.1471,
+          "sigma_r": 1.3147,
+          "block_ci95": [
+            0.0358,
+            0.2615
+          ],
+          "plain_ci95": [
+            0.0485,
+            0.2428
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261210,
+          "trades": 740,
+          "net_expectancy_r": 0.1451,
+          "sigma_r": 1.293,
+          "block_ci95": [
+            0.0719,
+            0.2164
+          ],
+          "plain_ci95": [
+            0.0508,
+            0.2404
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261211,
+          "trades": 740,
+          "net_expectancy_r": 0.1505,
+          "sigma_r": 1.3113,
+          "block_ci95": [
+            0.0579,
+            0.2439
+          ],
+          "plain_ci95": [
+            0.0581,
+            0.2465
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261212,
+          "trades": 740,
+          "net_expectancy_r": 0.0888,
+          "sigma_r": 1.2856,
+          "block_ci95": [
+            0.02,
+            0.1609
+          ],
+          "plain_ci95": [
+            0.0001,
+            0.1808
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261213,
+          "trades": 740,
+          "net_expectancy_r": 0.2072,
+          "sigma_r": 1.3155,
+          "block_ci95": [
+            0.1208,
+            0.3026
+          ],
+          "plain_ci95": [
+            0.1127,
+            0.3018
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261214,
+          "trades": 740,
+          "net_expectancy_r": 0.2175,
+          "sigma_r": 1.3299,
+          "block_ci95": [
+            0.1219,
+            0.312
+          ],
+          "plain_ci95": [
+            0.1239,
+            0.3168
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261215,
+          "trades": 740,
+          "net_expectancy_r": 0.0537,
+          "sigma_r": 1.2686,
+          "block_ci95": [
+            -0.0248,
+            0.138
+          ],
+          "plain_ci95": [
+            -0.0394,
+            0.1458
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261216,
+          "trades": 740,
+          "net_expectancy_r": 0.1345,
+          "sigma_r": 1.2953,
+          "block_ci95": [
+            0.047,
+            0.2189
+          ],
+          "plain_ci95": [
+            0.0435,
+            0.2313
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261217,
+          "trades": 740,
+          "net_expectancy_r": 0.0803,
+          "sigma_r": 1.2878,
+          "block_ci95": [
+            -0.0187,
+            0.1821
+          ],
+          "plain_ci95": [
+            -0.0097,
+            0.1696
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261218,
+          "trades": 740,
+          "net_expectancy_r": 0.0086,
+          "sigma_r": 1.2724,
+          "block_ci95": [
+            -0.0729,
+            0.0969
+          ],
+          "plain_ci95": [
+            -0.084,
+            0.1
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261219,
+          "trades": 740,
+          "net_expectancy_r": 0.154,
+          "sigma_r": 1.3271,
+          "block_ci95": [
+            0.0608,
+            0.2462
+          ],
+          "plain_ci95": [
+            0.0556,
+            0.2564
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        }
+      ]
+    },
+    "+0.15R": {
+      "target_net_edge_r": 0.15,
+      "seeds_count": 20,
+      "mean_trades": 740,
+      "mean_realized_net_r": 0.1637,
+      "mean_sigma_r": 1.309,
+      "block_detection_count": 16,
+      "block_detection_rate_pct": 80.0,
+      "plain_detection_count": 18,
+      "plain_detection_rate_pct": 90.0,
+      "analytical_mde_80pct_r": 0.1347,
+      "seed_runs": [
+        {
+          "seed": 20261200,
+          "trades": 740,
+          "net_expectancy_r": 0.1021,
+          "sigma_r": 1.2993,
+          "block_ci95": [
+            -0.0038,
+            0.2105
+          ],
+          "plain_ci95": [
+            0.0074,
+            0.1903
+          ],
+          "detected_block": false,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261201,
+          "trades": 740,
+          "net_expectancy_r": 0.2022,
+          "sigma_r": 1.3077,
+          "block_ci95": [
+            0.1241,
+            0.2807
+          ],
+          "plain_ci95": [
+            0.1075,
+            0.2955
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261202,
+          "trades": 740,
+          "net_expectancy_r": 0.1806,
+          "sigma_r": 1.3157,
+          "block_ci95": [
+            0.1073,
+            0.2603
+          ],
+          "plain_ci95": [
+            0.0849,
+            0.2765
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261203,
+          "trades": 740,
+          "net_expectancy_r": 0.199,
+          "sigma_r": 1.3282,
+          "block_ci95": [
+            0.1015,
+            0.2919
+          ],
+          "plain_ci95": [
+            0.1052,
+            0.2902
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261204,
+          "trades": 740,
+          "net_expectancy_r": 0.1621,
+          "sigma_r": 1.3077,
+          "block_ci95": [
+            0.0593,
+            0.2655
+          ],
+          "plain_ci95": [
+            0.066,
+            0.2603
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261205,
+          "trades": 740,
+          "net_expectancy_r": 0.0907,
+          "sigma_r": 1.297,
+          "block_ci95": [
+            -0.0024,
+            0.1821
+          ],
+          "plain_ci95": [
+            -0.0063,
+            0.1809
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261206,
+          "trades": 740,
+          "net_expectancy_r": 0.1268,
+          "sigma_r": 1.295,
+          "block_ci95": [
+            0.0522,
+            0.2078
+          ],
+          "plain_ci95": [
+            0.0391,
+            0.2168
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261207,
+          "trades": 740,
+          "net_expectancy_r": 0.0992,
+          "sigma_r": 1.2866,
+          "block_ci95": [
+            0.0035,
+            0.1937
+          ],
+          "plain_ci95": [
+            0.0048,
+            0.1931
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261208,
+          "trades": 740,
+          "net_expectancy_r": 0.2001,
+          "sigma_r": 1.3087,
+          "block_ci95": [
+            0.1097,
+            0.2937
+          ],
+          "plain_ci95": [
+            0.1045,
+            0.2974
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261209,
+          "trades": 740,
+          "net_expectancy_r": 0.1998,
+          "sigma_r": 1.3269,
+          "block_ci95": [
+            0.0892,
+            0.3118
+          ],
+          "plain_ci95": [
+            0.101,
+            0.2968
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261210,
+          "trades": 740,
+          "net_expectancy_r": 0.1937,
+          "sigma_r": 1.3046,
+          "block_ci95": [
+            0.1222,
+            0.2676
+          ],
+          "plain_ci95": [
+            0.1008,
+            0.2905
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261211,
+          "trades": 740,
+          "net_expectancy_r": 0.1911,
+          "sigma_r": 1.3208,
+          "block_ci95": [
+            0.0989,
+            0.2818
+          ],
+          "plain_ci95": [
+            0.0993,
+            0.287
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261212,
+          "trades": 740,
+          "net_expectancy_r": 0.1293,
+          "sigma_r": 1.2973,
+          "block_ci95": [
+            0.0542,
+            0.2042
+          ],
+          "plain_ci95": [
+            0.0418,
+            0.2254
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261213,
+          "trades": 740,
+          "net_expectancy_r": 0.272,
+          "sigma_r": 1.3273,
+          "block_ci95": [
+            0.178,
+            0.3734
+          ],
+          "plain_ci95": [
+            0.1745,
+            0.368
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261214,
+          "trades": 740,
+          "net_expectancy_r": 0.2702,
+          "sigma_r": 1.3393,
+          "block_ci95": [
+            0.1693,
+            0.3701
+          ],
+          "plain_ci95": [
+            0.1698,
+            0.3661
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261215,
+          "trades": 740,
+          "net_expectancy_r": 0.1064,
+          "sigma_r": 1.2851,
+          "block_ci95": [
+            0.0294,
+            0.1874
+          ],
+          "plain_ci95": [
+            0.0088,
+            0.1988
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261216,
+          "trades": 740,
+          "net_expectancy_r": 0.171,
+          "sigma_r": 1.3045,
+          "block_ci95": [
+            0.0767,
+            0.262
+          ],
+          "plain_ci95": [
+            0.0794,
+            0.2664
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261217,
+          "trades": 740,
+          "net_expectancy_r": 0.1087,
+          "sigma_r": 1.2963,
+          "block_ci95": [
+            -0.0012,
+            0.2211
+          ],
+          "plain_ci95": [
+            0.0154,
+            0.2
+          ],
+          "detected_block": false,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261218,
+          "trades": 740,
+          "net_expectancy_r": 0.0735,
+          "sigma_r": 1.2946,
+          "block_ci95": [
+            -0.0121,
+            0.1698
+          ],
+          "plain_ci95": [
+            -0.0199,
+            0.164
+          ],
+          "detected_block": false,
+          "detected_plain": false
+        },
+        {
+          "seed": 20261219,
+          "trades": 740,
+          "net_expectancy_r": 0.1946,
+          "sigma_r": 1.3364,
+          "block_ci95": [
+            0.0986,
+            0.2928
+          ],
+          "plain_ci95": [
+            0.0961,
+            0.2951
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        }
+      ]
+    },
+    "+0.25R": {
+      "target_net_edge_r": 0.25,
+      "seeds_count": 20,
+      "mean_trades": 740,
+      "mean_realized_net_r": 0.2593,
+      "mean_sigma_r": 1.3284,
+      "block_detection_count": 20,
+      "block_detection_rate_pct": 100.0,
+      "plain_detection_count": 20,
+      "plain_detection_rate_pct": 100.0,
+      "analytical_mde_80pct_r": 0.1367,
+      "seed_runs": [
+        {
+          "seed": 20261200,
+          "trades": 740,
+          "net_expectancy_r": 0.2075,
+          "sigma_r": 1.3254,
+          "block_ci95": [
+            0.1075,
+            0.3073
+          ],
+          "plain_ci95": [
+            0.1112,
+            0.2955
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261201,
+          "trades": 740,
+          "net_expectancy_r": 0.2995,
+          "sigma_r": 1.3247,
+          "block_ci95": [
+            0.2172,
+            0.3857
+          ],
+          "plain_ci95": [
+            0.2048,
+            0.3959
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261202,
+          "trades": 740,
+          "net_expectancy_r": 0.2576,
+          "sigma_r": 1.3308,
+          "block_ci95": [
+            0.18,
+            0.3397
+          ],
+          "plain_ci95": [
+            0.1573,
+            0.356
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261203,
+          "trades": 740,
+          "net_expectancy_r": 0.272,
+          "sigma_r": 1.3415,
+          "block_ci95": [
+            0.1816,
+            0.3617
+          ],
+          "plain_ci95": [
+            0.1766,
+            0.3635
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261204,
+          "trades": 740,
+          "net_expectancy_r": 0.2756,
+          "sigma_r": 1.3302,
+          "block_ci95": [
+            0.179,
+            0.3743
+          ],
+          "plain_ci95": [
+            0.1774,
+            0.3743
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261205,
+          "trades": 740,
+          "net_expectancy_r": 0.1515,
+          "sigma_r": 1.3137,
+          "block_ci95": [
+            0.0652,
+            0.2366
+          ],
+          "plain_ci95": [
+            0.0532,
+            0.2405
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261206,
+          "trades": 740,
+          "net_expectancy_r": 0.2038,
+          "sigma_r": 1.3136,
+          "block_ci95": [
+            0.1223,
+            0.2926
+          ],
+          "plain_ci95": [
+            0.1141,
+            0.2969
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261207,
+          "trades": 740,
+          "net_expectancy_r": 0.2087,
+          "sigma_r": 1.314,
+          "block_ci95": [
+            0.1104,
+            0.3112
+          ],
+          "plain_ci95": [
+            0.113,
+            0.3033
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261208,
+          "trades": 740,
+          "net_expectancy_r": 0.3339,
+          "sigma_r": 1.3303,
+          "block_ci95": [
+            0.2445,
+            0.4257
+          ],
+          "plain_ci95": [
+            0.2392,
+            0.433
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261209,
+          "trades": 740,
+          "net_expectancy_r": 0.2606,
+          "sigma_r": 1.3383,
+          "block_ci95": [
+            0.1502,
+            0.3786
+          ],
+          "plain_ci95": [
+            0.1629,
+            0.3611
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261210,
+          "trades": 740,
+          "net_expectancy_r": 0.3194,
+          "sigma_r": 1.3259,
+          "block_ci95": [
+            0.2408,
+            0.4015
+          ],
+          "plain_ci95": [
+            0.2223,
+            0.4166
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261211,
+          "trades": 740,
+          "net_expectancy_r": 0.2924,
+          "sigma_r": 1.339,
+          "block_ci95": [
+            0.1903,
+            0.3944
+          ],
+          "plain_ci95": [
+            0.1984,
+            0.3852
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261212,
+          "trades": 740,
+          "net_expectancy_r": 0.2631,
+          "sigma_r": 1.3262,
+          "block_ci95": [
+            0.1866,
+            0.346
+          ],
+          "plain_ci95": [
+            0.1717,
+            0.361
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261213,
+          "trades": 740,
+          "net_expectancy_r": 0.3531,
+          "sigma_r": 1.3374,
+          "block_ci95": [
+            0.2516,
+            0.4568
+          ],
+          "plain_ci95": [
+            0.2565,
+            0.4509
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261214,
+          "trades": 740,
+          "net_expectancy_r": 0.3472,
+          "sigma_r": 1.3491,
+          "block_ci95": [
+            0.2375,
+            0.4522
+          ],
+          "plain_ci95": [
+            0.2538,
+            0.4441
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261215,
+          "trades": 740,
+          "net_expectancy_r": 0.1875,
+          "sigma_r": 1.3059,
+          "block_ci95": [
+            0.1168,
+            0.2621
+          ],
+          "plain_ci95": [
+            0.091,
+            0.2836
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261216,
+          "trades": 740,
+          "net_expectancy_r": 0.2683,
+          "sigma_r": 1.3237,
+          "block_ci95": [
+            0.1681,
+            0.3621
+          ],
+          "plain_ci95": [
+            0.1715,
+            0.3648
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261217,
+          "trades": 740,
+          "net_expectancy_r": 0.1979,
+          "sigma_r": 1.3186,
+          "block_ci95": [
+            0.0911,
+            0.3055
+          ],
+          "plain_ci95": [
+            0.1015,
+            0.2919
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261218,
+          "trades": 740,
+          "net_expectancy_r": 0.1829,
+          "sigma_r": 1.324,
+          "block_ci95": [
+            0.0909,
+            0.2866
+          ],
+          "plain_ci95": [
+            0.0876,
+            0.2787
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        },
+        {
+          "seed": 20261219,
+          "trades": 740,
+          "net_expectancy_r": 0.304,
+          "sigma_r": 1.3551,
+          "block_ci95": [
+            0.2023,
+            0.4047
+          ],
+          "plain_ci95": [
+            0.2022,
+            0.4045
+          ],
+          "detected_block": true,
+          "detected_plain": true
+        }
+      ]
+    }
+  }
+}

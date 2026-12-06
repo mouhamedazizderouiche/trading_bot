@@ -1,0 +1,17 @@
+{
+  "audit_type": "signal_count_only_no_pnl",
+  "dataset_path": "C:\\xau-trading-data\\XAUUSD_M5_raw.csv",
+  "dataset_sha256": "2f5de132d11395b829d0622be4c1ac61589f0896bf6774b9c36e317c868172f3",
+  "git_commit": "d27431f6d1c68e3a776cb5d597e9bdc50836da60",
+  "manifest_file": "docs/s2/MANIFEST_v1.1.1.sha256",
+  "manifest_sha256": "a2a17526d9e8e60d49b19ee9d7b446ef8d8b531059abc03e516235ba59323d9d",
+  "oos_touched": false,
+  "partitions_read": [
+    "training",
+    "validation"
+  ],
+  "platform": "Windows-10-10.0.26300-SP0",
+  "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "timestamp_utc": "2026-12-02T06:40:14.593550+00:00",
+  "trial_budget_consumed": 0
+}

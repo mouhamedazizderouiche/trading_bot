@@ -1,0 +1,13 @@
+strategy_id,tier,verdict,trade_count,wins,losses,scratches,gap_interrupted,calendar_close,net_expectancy_r,block_ci95_low_r,block_ci95_high_r,plain_ci95_low_r,plain_ci95_high_r,profit_factor,max_drawdown_pct,win_rate_pct,avg_win_r,avg_loss_r,avg_win_to_loss,median_stop_points,total_cost_pct_of_gross_r,max_single_month_share_pct,sharpe_per_trade,dsr_prob,trials_counted,prior_trials
+s2_a_trend_pullback,15pt,DIAGNOSTIC ONLY (CAPPED AT INCONCLUSIVE),167,75,92,3,0,11,-0.1148,-0.2318,0.0021,-0.2670,0.0449,0.7860,12.29,44.91,0.9389,0.9738,0.9642,782.0,10.24,n/a,-0.1127,0.0204,3,unknown
+s2_a_trend_pullback,25pt,DIAGNOSTIC ONLY (CAPPED AT INCONCLUSIVE),166,73,93,3,0,11,-0.1338,-0.2607,-0.0139,-0.2816,0.0251,0.7549,13.77,43.98,0.9375,0.9748,0.9618,795.5,8.54,n/a,-0.1320,0.0112,3,unknown
+s2_a_trend_pullback,35pt,DIAGNOSTIC ONLY (CAPPED AT INCONCLUSIVE),165,72,93,2,0,11,-0.1425,-0.2669,-0.0198,-0.2836,0.0146,0.7406,14.01,43.64,0.9327,0.9750,0.9566,802.0,7.85,n/a,-0.1411,0.0083,3,unknown
+s2_a_trend_pullback,25pt_rollover_2x,DIAGNOSTIC ONLY (CAPPED AT INCONCLUSIVE),166,73,93,3,0,11,-0.1338,-0.2607,-0.0139,-0.2816,0.0251,0.7549,13.77,43.98,0.9375,0.9748,0.9618,795.5,8.54,n/a,-0.1320,0.0112,3,unknown
+s2_b_pullback_window,15pt,NO EDGE FOUND,744,351,393,4,1,30,-0.0709,-0.1480,0.0066,-0.1482,0.0025,0.8649,35.63,47.18,0.9628,0.9942,0.9684,542.5,25.67,n/a,-0.0686,0.0069,3,unknown
+s2_b_pullback_window,25pt,NO EDGE FOUND,740,344,396,4,1,30,-0.0842,-0.1635,-0.0062,-0.1563,-0.0103,0.8416,40.33,46.49,0.9623,0.9933,0.9688,548.0,20.44,n/a,-0.0817,0.0024,3,unknown
+s2_b_pullback_window,35pt,NO EDGE FOUND,738,337,401,5,1,30,-0.0997,-0.1835,-0.0215,-0.1758,-0.0255,0.8153,46.11,45.66,0.9637,0.9934,0.9701,557.5,16.47,n/a,-0.0968,0.0006,3,unknown
+s2_b_pullback_window,25pt_rollover_2x,NO EDGE FOUND,740,344,396,4,1,30,-0.0842,-0.1635,-0.0062,-0.1563,-0.0103,0.8416,40.33,46.49,0.9623,0.9933,0.9688,548.0,20.44,n/a,-0.0817,0.0024,3,unknown
+s2_c_session_breakout,15pt,NO EDGE FOUND,864,393,471,17,1,148,-0.1153,-0.1759,-0.0548,-0.1826,-0.0508,0.7776,58.72,45.49,0.8866,0.9514,0.9319,605.0,12.66,n/a,-0.1156,0.0000,3,unknown
+s2_c_session_breakout,25pt,NO EDGE FOUND,862,381,481,18,1,149,-0.1344,-0.1990,-0.0710,-0.2014,-0.0651,0.7459,66.79,44.20,0.8925,0.9478,0.9417,612.0,10.55,n/a,-0.1351,0.0000,3,unknown
+s2_c_session_breakout,35pt,NO EDGE FOUND,860,375,484,25,1,150,-0.1457,-0.2100,-0.0833,-0.2079,-0.0802,0.7262,70.75,43.60,0.8867,0.9459,0.9373,621.0,9.51,n/a,-0.1474,0.0000,3,unknown
+s2_c_session_breakout,25pt_rollover_2x,NO EDGE FOUND,862,381,481,18,1,149,-0.1344,-0.1990,-0.0710,-0.2014,-0.0651,0.7459,66.79,44.20,0.8925,0.9478,0.9417,612.0,10.55,n/a,-0.1351,0.0000,3,unknown

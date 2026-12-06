@@ -1,0 +1,29 @@
+{
+  "test": "G1_null_calibration_300_seeds",
+  "real_data_used": false,
+  "trials_consumed": 0,
+  "target_net_edge_r": 0.0,
+  "n_seeds": 300,
+  "trades_per_run": 740,
+  "iso_weeks": 37,
+  "bootstrap_draws": 2000,
+  "cost_model": "25pt spread + 5pt/side slippage + $7.00/lot RT commission",
+  "mean_realized_net_r": 0.00597,
+  "mean_sigma_r": 1.2613,
+  "block_false_positives": 7,
+  "block_fpr_pct": 2.33,
+  "block_fpr_wilson95_pct": [
+    1.13,
+    4.74
+  ],
+  "plain_false_positives": 6,
+  "plain_fpr_pct": 2.0,
+  "plain_fpr_wilson95_pct": [
+    0.92,
+    4.29
+  ],
+  "target_one_sided_fpr_pct": 2.5,
+  "threshold_max_fpr_pct": 5.0,
+  "pass_le_5pct": true,
+  "timestamp_utc": "2026-12-02T22:59:11.701607+00:00"
+}
