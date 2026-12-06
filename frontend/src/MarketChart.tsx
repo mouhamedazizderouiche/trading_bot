@@ -27,18 +27,21 @@ type Props = {
   ) => Promise<Response>;
   accountsCount?: number;
   refreshTrigger?: number;
+  livePrice?: number | null;
+  autoPoll?: boolean;
   onTimeframeChange?: (label: string) => void;
+  onOpenTerminal?: () => void;
 };
 
 const TIMEFRAMES = [
   { label: "M1", value: "1m" },
   { label: "M5", value: "5m" },
   { label: "M15", value: "15m" },
-  { label: "M30", value: "30m" },
   { label: "H1", value: "1h" },
-  { label: "H4", value: "4h" },
-  { label: "D1", value: "1d" },
+  { label: "1D", value: "1d" },
 ];
+
+const CANDLE_POLL_MS = 10_000;
 
 const CHART_WIDTH = 880;
 const CHART_HEIGHT = 340;
@@ -111,9 +114,11 @@ function formatTime(value: string): string {
 
 export default function MarketChart({
   authenticatedFetch,
-  accountsCount = 0,
   refreshTrigger = 0,
+  livePrice = null,
+  autoPoll = true,
   onTimeframeChange,
+  onOpenTerminal,
 }: Props) {
   const [timeframe, setTimeframe] = useState("15m");
   const [sources, setSources] = useState<CandleSource[]>([]);
@@ -132,11 +137,14 @@ export default function MarketChart({
 
   useEffect(() => {
     let cancelled = false;
+    let timerId: number | null = null;
 
-    async function loadChart() {
-      setLoading(true);
-      setError("");
-      setCandles([]);
+    async function loadChart(silent = false) {
+      if (!silent) {
+        setLoading(true);
+        setError("");
+        setCandles([]);
+      }
 
       try {
         const sourceParams = new URLSearchParams({
@@ -236,16 +244,26 @@ export default function MarketChart({
           setCandles([]);
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          if (!silent) setLoading(false);
+          if (autoPoll) {
+            timerId = window.setTimeout(() => {
+              if (!cancelled && document.visibilityState !== "hidden") {
+                void loadChart(true);
+              }
+            }, CANDLE_POLL_MS);
+          }
+        }
       }
     }
 
-    void loadChart();
+    void loadChart(false);
 
     return () => {
       cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [authenticatedFetch, timeframe, refreshTrigger]);
+  }, [authenticatedFetch, timeframe, refreshTrigger, autoPoll]);
 
   const chart = useMemo(() => {
     if (candles.length === 0) return null;
@@ -335,27 +353,19 @@ export default function MarketChart({
   }, [candles]);
 
   const latestCandle = candles.length > 0 ? candles[candles.length - 1] : null;
-  const activeSourceInfo = sources.find((s) => s.source === selectedSource);
-  const totalStoredBars = activeSourceInfo?.candle_count ?? 0;
-  const loadedRatioPct =
-    totalStoredBars > 0
-      ? Math.min(100, Math.round((candles.length / totalStoredBars) * 100))
-      : 0;
+  const displayPrice =
+    livePrice !== null && Number.isFinite(livePrice)
+      ? livePrice
+      : chart
+        ? chart.latestClose
+        : null;
 
   return (
-    <article className="ov-panel ov-chart-panel" aria-label="XAUUSD candlestick chart">
+    <article className="ov-panel aq-chart-panel" aria-label="XAUUSD candlestick chart">
       {/* Chart Header */}
-      <header className="ov-chart-header">
+      <header className="aq-chart-topbar">
         <div className="ov-chart-title-group">
-          <div className="ov-title-row">
-            <h2 className="ov-panel-title">XAUUSD · {timeframeLabel} Price Structure</h2>
-            <span className="ov-badge-muted">STORED DATA</span>
-          </div>
-          <p className="ov-mono-xs ov-text-secondary">
-            {latestCandle
-              ? `O: ${formatPrice(Number(latestCandle.open))} · H: ${formatPrice(Number(latestCandle.high))} · L: ${formatPrice(Number(latestCandle.low))} · C: ${formatPrice(Number(latestCandle.close))}`
-              : "O: — · H: — · L: — · C: — · Read-only completed candles"}
-          </p>
+          <h2 className="ov-panel-title">Interactive Bot Operations</h2>
         </div>
 
         <div className="ov-chart-controls">
@@ -389,68 +399,77 @@ export default function MarketChart({
             <span>SMA</span>
           </button>
 
-          <button
-            type="button"
-            aria-label="Chart display settings"
-            className="ov-icon-btn"
-          >
-            <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
-              tune
-            </span>
-          </button>
+          {onOpenTerminal && (
+            <button
+              type="button"
+              aria-label="Open full Market Terminal"
+              title="Open full Market Terminal"
+              className="ov-icon-btn"
+              onClick={onOpenTerminal}
+            >
+              <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
+                open_in_full
+              </span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Chart Body: SVG Left + 3 Stacked Parameter Cards Right */}
-      <div className="ov-chart-body">
-        <div className="ov-chart-canvas">
-          <div className="ov-chart-legend-bar">
-            <span className="ov-badge-surface">
-              {selectedSource ? `SOURCE: ${selectedSource.toUpperCase()}` : "READ-ONLY"}
+      {/* Chart Body: Full-Width Live MT5 Canvas */}
+      <div className="aq-chart-canvas">
+        <div className="ov-chart-legend-bar">
+          <div className="aq-chart-subhead">
+            <span className="ov-text-gold ov-body-medium">XAUUSD</span>
+            <span className="ov-text-secondary ov-body-md">
+              · {timeframeLabel} Real-Time MT5 Feed
             </span>
-            <div className="ov-chart-legend-items">
-              {showSma && chart?.smaPoints && (
-                <span className="ov-legend-item ov-text-gold">
-                  <span className="ov-legend-line-gold" />
-                  SMA ({Math.min(20, candles.length)})
-                </span>
-              )}
-              <span className="ov-legend-item">
-                <span className="ov-legend-dot-up" />
-                Up
-              </span>
-              <span className="ov-legend-item">
-                <span className="ov-legend-dot-down" />
-                Down
-              </span>
-            </div>
+            <span className="ov-mono-xs ov-text-secondary">
+              {latestCandle
+                ? `O: ${formatPrice(Number(latestCandle.open))}  H: ${formatPrice(Number(latestCandle.high))}  L: ${formatPrice(Number(latestCandle.low))}  C: ${formatPrice(Number(latestCandle.close))}`
+                : ""}
+            </span>
           </div>
+          <div className="ov-chart-legend-items">
+            <span className="aq-insights-pill">
+              <span className="material-symbols-outlined ov-icon-14" aria-hidden="true">
+                auto_awesome
+              </span>
+              {selectedSource ? `MT5 LIVE (${selectedSource.toUpperCase()})` : "Aurelia AI Insights"}
+            </span>
+            {showSma && chart?.smaPoints && (
+              <span className="ov-legend-item ov-text-gold">
+                <span className="ov-legend-line-gold" />
+                SMA ({Math.min(20, candles.length)})
+              </span>
+            )}
+          </div>
+        </div>
 
-          {loading && (
-            <p className="ov-chart-message" role="status">
-              Loading stored candle history...
-            </p>
-          )}
+        {loading && (
+          <p className="ov-chart-message" role="status">
+            Connecting to real-time MT5 candles...
+          </p>
+        )}
 
-          {!loading && error && (
-            <p className="ov-chart-message ov-text-negative" role="status">
-              {error}
-            </p>
-          )}
+        {!loading && error && (
+          <p className="ov-chart-message ov-text-negative" role="status">
+            {error}
+          </p>
+        )}
 
-          {!loading && !error && sources.length === 0 && (
-            <p className="ov-chart-message">
-              No completed candle sources are available for this timeframe.
-            </p>
-          )}
+        {!loading && !error && sources.length === 0 && (
+          <p className="ov-chart-message">
+            No live MT5 candle sources are available for this timeframe yet.
+          </p>
+        )}
 
-          {!loading && !error && sources.length > 0 && candles.length === 0 && (
-            <p className="ov-chart-message">
-              No completed candles are available for this source.
-            </p>
-          )}
+        {!loading && !error && sources.length > 0 && candles.length === 0 && (
+          <p className="ov-chart-message">
+            No completed candles are available for this source.
+          </p>
+        )}
 
-          {!loading && !error && chart && (
+        {!loading && !error && chart && (
             <svg
               viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
               className="ov-chart-svg"
@@ -549,7 +568,7 @@ export default function MarketChart({
                   fill="#D6B15E"
                   fontWeight="500"
                 >
-                  {formatPrice(chart.latestClose)}
+                  {displayPrice !== null ? formatPrice(displayPrice) : "—"}
                 </text>
               </g>
 
@@ -564,57 +583,6 @@ export default function MarketChart({
               </g>
             </svg>
           )}
-        </div>
-
-        {/* 3 Stacked Parameter Cards (Right of Chart) */}
-        <div className="ov-param-stack">
-          <div className="ov-param-card">
-            <div className="ov-param-top">
-              <span className="ov-body-medium ov-text-secondary">Stored Candles</span>
-              <span className={`ov-mono-md ${candles.length > 0 ? "ov-text-positive" : "ov-text-secondary"}`}>
-                {candles.length} shown
-              </span>
-            </div>
-            <div className="ov-progress-track">
-              <div
-                className="ov-progress-fill ov-bg-positive"
-                style={{ width: `${loadedRatioPct}%` }}
-              />
-            </div>
-            <span className="ov-mono-xs ov-text-secondary">
-              {totalStoredBars > 0
-                ? `${totalStoredBars} total ${timeframeLabel} bars (${selectedSource})`
-                : `0 stored ${timeframeLabel} bars`}
-            </span>
-          </div>
-
-          <div className="ov-param-card">
-            <div className="ov-param-top">
-              <span className="ov-body-medium ov-text-secondary">Portfolio Accounts</span>
-              <strong className="ov-param-chip">{accountsCount}</strong>
-            </div>
-            <div className="ov-progress-track">
-              <div
-                className="ov-progress-fill ov-bg-gold"
-                style={{ width: accountsCount > 0 ? "100%" : "0%" }}
-              />
-            </div>
-            <span className="ov-mono-xs ov-text-secondary">Configured portfolio accounts</span>
-          </div>
-
-          <div className="ov-param-card">
-            <div className="ov-param-top">
-              <span className="ov-body-medium ov-text-secondary">Trading Engine</span>
-              <span className="ov-param-chip">Inactive</span>
-            </div>
-            <div className="ov-progress-track">
-              <div className="ov-progress-fill ov-bg-secondary" style={{ width: "0%" }} />
-            </div>
-            <span className="ov-mono-xs ov-text-secondary">
-              Broker order execution disabled
-            </span>
-          </div>
-        </div>
       </div>
     </article>
   );

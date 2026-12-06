@@ -78,7 +78,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
     expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
     expect(screen.getByText("2", { selector: "strong" })).toBeTruthy();
 
@@ -193,13 +193,13 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-    expect(screen.queryByText("Trading overview")).toBeNull();
+    expect(screen.queryByText("Dashboard Overview")).toBeNull();
   });
 
   it("terminates the session when password change returns HTTP 401", async () => {
@@ -226,7 +226,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("link", { name: "Security" }));
     fireEvent.click(
@@ -332,7 +332,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
     expect(
       await screen.findByText("The market data response was invalid."),
     ).toBeTruthy();
@@ -368,7 +368,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
     expect(
       await screen.findByText("The strategy response was invalid."),
     ).toBeTruthy();
@@ -410,7 +410,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(await screen.findByText("Trading overview")).toBeTruthy();
+    expect(await screen.findByText("Dashboard Overview")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("link", { name: "Security" }));
     fireEvent.click(
@@ -441,7 +441,7 @@ describe("Authentication", () => {
 
     expect(screen.getByText("Sign in to your account")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-    expect(screen.queryByText("Trading overview")).toBeNull();
+    expect(screen.queryByText("Dashboard Overview")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(6);
   });
   it("expires automatically when the access token lifetime ends", async () => {
@@ -463,7 +463,7 @@ describe("Authentication", () => {
     render(<App />);
     await submitLogin();
 
-    expect(screen.getByText("Trading overview")).toBeTruthy();
+    expect(screen.getByText("Dashboard Overview")).toBeTruthy();
     expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
 
     await act(async () => {
