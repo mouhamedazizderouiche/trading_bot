@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "./marketDataTerminal.css";
 import {
   ColorType,
   CrosshairMode,

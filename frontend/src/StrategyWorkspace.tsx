@@ -1,4 +1,4 @@
-﻿import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type StrategyStatus = "draft" | "active" | "paused" | "archived";
 
@@ -426,7 +426,7 @@ export default function StrategyWorkspace({
     selectedStrategy !== null && selectedStrategy.status !== "archived";
 
   return (
-    <section className="strategy-workspace" aria-label="Strategy workspace">
+    <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
       <div className="strategy-workspace-heading">
         <div>
           <span className="eyebrow">RESEARCH CONFIGURATION</span>
@@ -667,7 +667,7 @@ export default function StrategyWorkspace({
                   </div>
                 )}
 
-                <div className="strategy-section-heading">
+                <div className="strategy-section-heading" id="research-evaluation">
                   <div>
                     <h3>Research evaluation</h3>
                     <p>
@@ -741,7 +741,7 @@ export default function StrategyWorkspace({
 
                 <div className="strategy-section-heading signals-heading">
                   <div>
-                    <h3>Signal history</h3>
+                    <h3 id="signal-history">Signal history</h3>
                     <p>Stored evaluation records. These are not executed trades.</p>
                   </div>
                 </div>
@@ -792,5 +792,6 @@ export default function StrategyWorkspace({
     </section>
   );
 }
+
 
 
