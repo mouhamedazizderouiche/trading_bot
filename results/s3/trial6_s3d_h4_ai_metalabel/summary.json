@@ -1,0 +1,72 @@
+{
+  "trial_number": 6,
+  "strategy_id": "s3_d_h4_ai_metalabel",
+  "protocol": "v2.1",
+  "h1_csv_sha256": "c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b",
+  "window": "WF OOS 2009-01-01 -> 2025-06-19 (2005-2008 warmup; Validation & OOS locked)",
+  "base_unfiltered_oos": {
+    "n": 753,
+    "net_exp_r": 0.07362982580103032,
+    "total_r": 55.44325882817583,
+    "win_rate": 0.3758300132802125,
+    "profit_factor": 1.2059647498316854,
+    "max_dd_r": 17.274004084053185
+  },
+  "ai_filtered_1x": {
+    "n": 54,
+    "net_exp_r": 0.19439400322079045,
+    "total_r": 10.497276173922684,
+    "win_rate": 0.4074074074074074,
+    "profit_factor": 1.6671419406327685,
+    "max_dd_r": 3.1756698322544334,
+    "ci95": [
+      -0.07531940109708962,
+      0.5037347804745583
+    ],
+    "r_per_year": 0.6373573876091491
+  },
+  "ai_filtered_2x_cost": {
+    "n": 32,
+    "net_exp_r": 0.10733188976234617,
+    "total_r": 3.4346204723950775,
+    "win_rate": 0.34375,
+    "profit_factor": 1.3271326427332253,
+    "max_dd_r": 2.8976688406442506,
+    "ci95": [
+      -0.2246860433977864,
+      0.5348820746609764
+    ]
+  },
+  "matched_random_200": {
+    "mean": 0.04093473221635401,
+    "p50": 0.05719496901214091,
+    "p95": 0.36141409388701634
+  },
+  "long_split": {
+    "n": 53,
+    "net_exp_r": 0.1896836775458533,
+    "total_r": 10.053234909930225,
+    "win_rate": 0.39622641509433965,
+    "profit_factor": 1.6389214245986308,
+    "max_dd_r": 3.1756698322544334
+  },
+  "short_split": {
+    "n": 1,
+    "net_exp_r": 0.44404126399245897,
+    "total_r": 0.44404126399245897,
+    "win_rate": 1.0,
+    "profit_factor": Infinity,
+    "max_dd_r": 0.0
+  },
+  "positive_full_years": "6/16",
+  "gates": {
+    "G1_min_trades_300": false,
+    "G2_net_exp_gt_0.10R": true,
+    "G3_ci95_low_gt_0": false,
+    "G4_beats_random_p95": false,
+    "G5_2x_cost_stress_positive": true,
+    "G6_pos_years_ge_60pct": false,
+    "G7_both_sides_non_destructive": true
+  },
+  "verdict": "INCONCLUSIVE"
+}
