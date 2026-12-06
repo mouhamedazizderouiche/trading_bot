@@ -22,7 +22,7 @@ MAX_HOLD_SECONDS = 5 * 86400  # 30 H4 bars = 5 trading days
 OZ_PER_LOT = 100.0
 
 
-async def _get_latest_mt5_quote(session: AsyncSession, instrument: str = "XAUUSD") -> tuple[float | None, float | None, str | None]:
+async def _get_latest_mt5_quote(session: AsyncSession, instrument: str = "XAUUSD") -> tuple[float | None, float | None, datetime | None]:
     stmt = (
         select(MarketQuoteRecord)
         .where(MarketQuoteRecord.instrument == instrument)
@@ -32,7 +32,34 @@ async def _get_latest_mt5_quote(session: AsyncSession, instrument: str = "XAUUSD
     row = (await session.execute(stmt)).scalars().first()
     if row is None:
         return None, None, None
-    return float(row.bid), float(row.ask), row.timestamp.isoformat()
+    return float(row.bid), float(row.ask), row.timestamp
+
+
+def _resolve_mark_prices(
+    bid: float | None,
+    ask: float | None,
+    quote_dt: datetime | None,
+    s3e: dict[str, Any],
+) -> tuple[float | None, float | None, str | None]:
+    """Use live MT5 quote only if it is at least as fresh as the latest H4 candle; otherwise use H4 close."""
+    metrics = s3e.get("metrics")
+    h4_close = float(metrics["h4_close"]) if metrics else None
+    h4_ts_str = s3e.get("latest_h4_timestamp")
+    h4_dt = datetime.fromisoformat(h4_ts_str) if isinstance(h4_ts_str, str) else None
+
+    quote_is_fresher = (
+        bid is not None
+        and quote_dt is not None
+        and (h4_dt is None or quote_dt >= h4_dt)
+    )
+    if quote_is_fresher:
+        mark_bid = bid
+        mark_ask = ask if ask is not None else round(bid + 0.30, 2)
+        return mark_bid, mark_ask, quote_dt.isoformat() if quote_dt else None
+
+    if h4_close is not None:
+        return h4_close, round(h4_close + 0.30, 2), h4_ts_str
+    return bid, ask, quote_dt.isoformat() if quote_dt else None
 
 
 def _serialize_trade(t: PaperTradeRecord, current_bid: float | None = None) -> dict[str, Any]:
@@ -77,12 +104,10 @@ async def get_paper_portfolio(
     starting_capital: float = 10000.0,
     risk_pct: float = 1.0,
 ) -> dict[str, Any]:
-    bid, ask, quote_ts = await _get_latest_mt5_quote(session)
+    bid, ask, quote_dt = await _get_latest_mt5_quote(session)
     s3e = await evaluate_s3e_live(session, instrument="XAUUSD", source="mt5")
 
-    # Fallback mark price to latest H4 close if no live quote row yet
-    mark_bid = bid if bid is not None else (s3e["metrics"]["h4_close"] if s3e.get("metrics") else None)
-    mark_ask = ask if ask is not None else (round(mark_bid + 0.30, 2) if mark_bid is not None else None)
+    mark_bid, mark_ask, quote_ts = _resolve_mark_prices(bid, ask, quote_dt, s3e)
 
     rows = list(
         (await session.execute(select(PaperTradeRecord).order_by(desc(PaperTradeRecord.entry_time)))).scalars().all()
@@ -131,14 +156,15 @@ async def step_paper_engine(
     allow_manual_entry: bool = False,
 ) -> dict[str, Any]:
     """Run one deterministic live paper-trading evaluation step on MT5 data."""
-    bid, ask, _ = await _get_latest_mt5_quote(session)
+    bid, ask, quote_dt = await _get_latest_mt5_quote(session)
     s3e = await evaluate_s3e_live(session, instrument="XAUUSD", source="mt5")
     metrics = s3e.get("metrics")
     if metrics is None:
         return {"action": "NO_DATA", "detail": s3e["reason"], "portfolio": await get_paper_portfolio(session, starting_capital=starting_capital, risk_pct=risk_pct)}
 
-    mark_bid = bid if bid is not None else float(metrics["h4_close"])
-    mark_ask = ask if ask is not None else round(mark_bid + 0.30, 2)
+    mark_bid_opt, mark_ask_opt, _ = _resolve_mark_prices(bid, ask, quote_dt, s3e)
+    mark_bid = mark_bid_opt if mark_bid_opt is not None else float(metrics["h4_close"])
+    mark_ask = mark_ask_opt if mark_ask_opt is not None else round(mark_bid + 0.30, 2)
     now = datetime.now(timezone.utc)
 
     open_pos = (
@@ -222,9 +248,9 @@ async def close_open_paper_trade(
     risk_pct: float = 1.0,
     reason: str = "manual_close",
 ) -> dict[str, Any]:
-    bid, _, _ = await _get_latest_mt5_quote(session)
+    bid, ask, quote_dt = await _get_latest_mt5_quote(session)
     s3e = await evaluate_s3e_live(session, instrument="XAUUSD", source="mt5")
-    mark_bid = bid if bid is not None else (float(s3e["metrics"]["h4_close"]) if s3e.get("metrics") else None)
+    mark_bid, _, _ = _resolve_mark_prices(bid, ask, quote_dt, s3e)
 
     open_pos = (
         (await session.execute(select(PaperTradeRecord).where(PaperTradeRecord.status == "OPEN").limit(1)))
