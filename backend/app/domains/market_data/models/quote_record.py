@@ -48,6 +48,10 @@ class MarketQuoteRecord(Base):
             "sequence IS NULL OR sequence > 0",
             name="ck_market_quotes_sequence_positive",
         ),
+        CheckConstraint(
+            "broker_epoch_raw IS NULL OR broker_epoch_raw > 0",
+            name="ck_market_quotes_broker_epoch_raw_positive",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -79,5 +83,13 @@ class MarketQuoteRecord(Base):
 
     sequence: Mapped[int | None] = mapped_column(
         BigInteger,
+        nullable=True,
+    )
+    broker_epoch_raw: Mapped[int | None] = mapped_column(
+        BigInteger,
+        nullable=True,
+    )
+    broker_server_tz: Mapped[str | None] = mapped_column(
+        String(64),
         nullable=True,
     )

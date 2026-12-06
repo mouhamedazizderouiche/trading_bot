@@ -97,6 +97,10 @@ async def ingest_mt5_quote(
     try:
         async with session.begin():
             record, inserted = await ingest_quote(session, quote)
+            if inserted and (payload.broker_epoch_raw is not None or payload.broker_server_tz is not None):
+                record.broker_epoch_raw = payload.broker_epoch_raw
+                record.broker_server_tz = payload.broker_server_tz
+                await session.flush()
 
     except QuoteIngestionError as exc:
         raise HTTPException(
@@ -149,6 +153,10 @@ async def ingest_mt5_candle(
     try:
         async with session.begin():
             record, inserted = await ingest_candle(session, candle)
+            if inserted and (payload.broker_epoch_raw is not None or payload.broker_server_tz is not None):
+                record.broker_epoch_raw = payload.broker_epoch_raw
+                record.broker_server_tz = payload.broker_server_tz
+                await session.flush()
     except CandleIngestionError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

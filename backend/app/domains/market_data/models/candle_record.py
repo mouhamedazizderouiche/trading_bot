@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -64,6 +65,10 @@ class MarketCandleRecord(Base):
             "is_complete IS TRUE",
             name="ck_market_candles_complete_only",
         ),
+        CheckConstraint(
+            "broker_epoch_raw IS NULL OR broker_epoch_raw > 0",
+            name="ck_market_candles_broker_epoch_raw_positive",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -110,4 +115,12 @@ class MarketCandleRecord(Base):
         Boolean,
         nullable=False,
         server_default=text("TRUE"),
+    )
+    broker_epoch_raw: Mapped[int | None] = mapped_column(
+        BigInteger,
+        nullable=True,
+    )
+    broker_server_tz: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
     )
