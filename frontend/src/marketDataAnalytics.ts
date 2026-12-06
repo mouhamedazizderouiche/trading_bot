@@ -104,13 +104,17 @@ export function aggregateCandles(
 ): NormalizedCandle[] {
   if (spec.kind === "native" || candles.length === 0) return candles;
 
+  // XAUUSD trading days roll over at 21:00 UTC (summer) / 22:00 UTC (winter),
+  // so broker D1 bars opening at >= 21:00 UTC belong to the following trading day.
+  const TRADING_SESSION_SHIFT_SEC = 3 * 3600;
+
   const bucketKey = (timeSec: number): number => {
     if (spec.id === "1M") {
-      const d = new Date(timeSec * 1000);
+      const d = new Date((timeSec + TRADING_SESSION_SHIFT_SEC) * 1000);
       return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
     }
     if (spec.id === "1w") {
-      const d = new Date(timeSec * 1000);
+      const d = new Date((timeSec + TRADING_SESSION_SHIFT_SEC) * 1000);
       const day = d.getUTCDay();
       const diff = (day + 6) % 7; // Monday = 0
       return Math.floor(

@@ -88,4 +88,66 @@ describe("marketDataAnalytics", () => {
     expect(csv.split("\n").length).toBe(3);
     expect(csv).toContain("instrument,timeframe,timestamp_utc");
   });
+
+  it("buckets D1 bars opening at 21:00Z (summer) and 22:00Z (winter) into the trading-session W1 week and MN1 month", () => {
+    const d1Stored: StoredCandle[] = [
+      // Sunday 2024-06-30 21:00Z = Monday 2024-07-01 00:00 EEST (new week AND new month!)
+      {
+        id: 1,
+        instrument: "XAUUSD",
+        timeframe: "1d",
+        timestamp: "2024-06-30T21:00:00.000Z",
+        open: "2325.00",
+        high: "2338.00",
+        low: "2320.00",
+        close: "2331.00",
+        volume: "1000",
+        source: "mt5",
+        is_complete: true,
+      },
+      // Monday 2024-07-01 21:00Z = Tuesday 2024-07-02 00:00 EEST (same week & month)
+      {
+        id: 2,
+        instrument: "XAUUSD",
+        timeframe: "1d",
+        timestamp: "2024-07-01T21:00:00.000Z",
+        open: "2331.00",
+        high: "2340.00",
+        low: "2322.00",
+        close: "2335.00",
+        volume: "1200",
+        source: "mt5",
+        is_complete: true,
+      },
+      // Sunday 2024-12-01 22:00Z = Monday 2024-12-02 00:00 EET (winter Monday open)
+      {
+        id: 3,
+        instrument: "XAUUSD",
+        timeframe: "1d",
+        timestamp: "2024-12-01T22:00:00.000Z",
+        open: "2650.00",
+        high: "2660.00",
+        low: "2640.00",
+        close: "2655.00",
+        volume: "900",
+        source: "mt5",
+        is_complete: true,
+      },
+    ];
+    const norm = normalizeCandles(d1Stored);
+    const w1 = TIMEFRAME_SPECS.find((t) => t.id === "1w")!;
+    const mn1 = TIMEFRAME_SPECS.find((t) => t.id === "1M")!;
+
+    const weekly = aggregateCandles(norm, w1);
+    expect(weekly.length).toBe(2);
+    expect(weekly[0].timestamp).toBe("2024-07-01T00:00:00.000Z");
+    expect(weekly[0].volume).toBe(2200);
+    expect(weekly[1].timestamp).toBe("2024-12-02T00:00:00.000Z");
+
+    const monthly = aggregateCandles(norm, mn1);
+    expect(monthly.length).toBe(2);
+    expect(monthly[0].timestamp).toBe("2024-07-01T00:00:00.000Z");
+    expect(monthly[0].volume).toBe(2200);
+    expect(monthly[1].timestamp).toBe("2024-12-01T00:00:00.000Z");
+  });
 });
