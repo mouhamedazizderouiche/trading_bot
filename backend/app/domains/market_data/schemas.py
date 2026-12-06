@@ -120,6 +120,17 @@ class MarketCandleBridgeIngest(BaseModel):
         pattern=r"^[A-Za-z0-9_.:-]+$",
     )
     is_complete: Literal[True]
+    broker_epoch_raw: int | None = Field(
+        default=None,
+        strict=True,
+        gt=0,
+        le=2**63 - 1,
+    )
+    broker_server_tz: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+    )
 
     @field_validator("open", "high", "low", "close", "volume", mode="before")
     @classmethod
