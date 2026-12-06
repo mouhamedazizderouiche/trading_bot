@@ -9,8 +9,10 @@ __pycache__/
 *.py[cod]
 *.pyo
 .venv/
+.venv-data-ingest/
 venv/
 env/
+data/external/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

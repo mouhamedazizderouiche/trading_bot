@@ -6,10 +6,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domains.market_data.models.candle import MarketCandle
 from app.domains.market_data.models.quote import MarketQuote
 from app.domains.market_data.schemas import (
+    MarketCandleBridgeIngest,
+    MarketCandleBridgeIngestResponse,
     MarketQuoteBridgeIngest,
     MarketQuoteBridgeIngestResponse,
+)
+from app.domains.market_data.services.candle_ingestion import (
+    CandleIngestionError,
+    ingest_candle,
 )
 from app.domains.market_data.services.quote_ingestion import (
     QuoteIngestionError,
@@ -106,4 +113,55 @@ async def ingest_mt5_quote(
     return MarketQuoteBridgeIngestResponse(
         inserted=inserted,
         quote=record,
+    )
+
+
+@router.post(
+    "/candles/ingest",
+    response_model=MarketCandleBridgeIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_mt5_candle(
+    payload: MarketCandleBridgeIngest,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+    _: None = Depends(require_mt5_bridge_token),
+):
+    try:
+        candle = MarketCandle(
+            instrument=payload.instrument,
+            timeframe=payload.timeframe,
+            timestamp=payload.timestamp,
+            open=payload.open,
+            high=payload.high,
+            low=payload.low,
+            close=payload.close,
+            volume=payload.volume,
+            source=payload.source,
+            is_complete=payload.is_complete,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        async with session.begin():
+            record, inserted = await ingest_candle(session, candle)
+    except CandleIngestionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    response.status_code = (
+        status.HTTP_201_CREATED
+        if inserted
+        else status.HTTP_200_OK
+    )
+
+    return MarketCandleBridgeIngestResponse(
+        inserted=inserted,
+        candle=record,
     )

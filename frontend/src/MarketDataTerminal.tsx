@@ -1,0 +1,1259 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ColorType,
+  CrosshairMode,
+  LineStyle,
+  createChart,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import {
+  TIMEFRAME_SPECS,
+  aggregateCandles,
+  analyzeDataIntegrity,
+  buildCandlesCsv,
+  computeBollinger,
+  computeEMA,
+  computeMarketStats,
+  computeSMA,
+  computeVWAP,
+  filterBySession,
+  normalizeCandles,
+  type NormalizedCandle,
+  type SessionFilter,
+  type StoredCandle,
+} from "./marketDataAnalytics";
+
+type MarketQuote = {
+  id: number;
+  instrument: string;
+  bid: string | number;
+  ask: string | number;
+  timestamp: string;
+  source: string;
+  sequence: number | null;
+};
+
+type CandleSource = {
+  source: string;
+  candle_count: number;
+  latest_candle_at: string | null;
+};
+
+type ChartType = "candlestick" | "bar" | "line" | "area";
+type RangePreset = "latest" | "today" | "yesterday" | "7d" | "30d" | "90d" | "180d" | "365d" | "all" | "custom";
+
+type IndicatorConfig = {
+  sma: boolean;
+  smaPeriod: number;
+  ema: boolean;
+  emaPeriod: number;
+  vwap: boolean;
+  bb: boolean;
+  bbPeriod: number;
+  volume: boolean;
+};
+
+type HorizontalDrawing = {
+  id: string;
+  price: number;
+  label: string;
+  color: string;
+};
+
+type Props = {
+  authenticatedFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  quote: MarketQuote | null;
+  quoteAge: { label: string; fresh: boolean } | null;
+  refreshTrigger?: number;
+  onTimeframeChange?: (label: string) => void;
+};
+
+const INDICATOR_STORAGE_KEY = "xau-md-indicators-v1";
+const DRAWINGS_STORAGE_PREFIX = "xau-md-drawings-v1";
+
+const DEFAULT_INDICATORS: IndicatorConfig = {
+  sma: true,
+  smaPeriod: 20,
+  ema: false,
+  emaPeriod: 50,
+  vwap: false,
+  bb: false,
+  bbPeriod: 20,
+  volume: true,
+};
+
+function loadIndicators(): IndicatorConfig {
+  try {
+    const raw = window.localStorage.getItem(INDICATOR_STORAGE_KEY);
+    if (!raw) return DEFAULT_INDICATORS;
+    return { ...DEFAULT_INDICATORS, ...(JSON.parse(raw) as Partial<IndicatorConfig>) };
+  } catch {
+    return DEFAULT_INDICATORS;
+  }
+}
+
+function loadDrawings(key: string): HorizontalDrawing[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function fmtPrice(v: number | string | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(2) : "—";
+}
+
+function fmtUtc(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+}
+
+export default function MarketDataTerminal({
+  authenticatedFetch,
+  quote,
+  quoteAge,
+  refreshTrigger = 0,
+  onTimeframeChange,
+}: Props) {
+  const [timeframeId, setTimeframeId] = useState("15m");
+  const [chartType, setChartType] = useState<ChartType>("candlestick");
+  const [rangePreset, setRangePreset] = useState<RangePreset>("latest");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
+  const [sessionFilter, setSessionFilter] = useState<SessionFilter>("all");
+  const [sources, setSources] = useState<CandleSource[]>([]);
+  const [selectedSource, setSelectedSource] = useState("");
+  const [rawCandles, setRawCandles] = useState<NormalizedCandle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [showIndicatorsMenu, setShowIndicatorsMenu] = useState(false);
+  const [showDrawingsMenu, setShowDrawingsMenu] = useState(false);
+  const [indicators, setIndicators] = useState<IndicatorConfig>(loadIndicators);
+
+  // Drawings (horizontal price levels persisted per instrument + timeframe)
+  const drawingStorageKey = `${DRAWINGS_STORAGE_PREFIX}:XAUUSD:${timeframeId}`;
+  const [drawings, setDrawings] = useState<HorizontalDrawing[]>(() =>
+    loadDrawings(`${DRAWINGS_STORAGE_PREFIX}:XAUUSD:15m`),
+  );
+  const [newLinePrice, setNewLinePrice] = useState("");
+  const [newLineLabel, setNewLineLabel] = useState("Key Level");
+
+  // Hover inspection
+  const [hoveredCandle, setHoveredCandle] = useState<NormalizedCandle | null>(null);
+
+  // Historical Replay
+  const [replayActive, setReplayActive] = useState(false);
+  const [replayPlaying, setReplayPlaying] = useState(false);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replaySpeedMs, setReplaySpeedMs] = useState(600);
+
+  // Historical table search + pagination
+  const [tableSearch, setTableSearch] = useState("");
+  const [tablePage, setTablePage] = useState(1);
+  const [jumpDateInput, setJumpDateInput] = useState("");
+
+  // Refs for Lightweight Charts
+  const terminalRef = useRef<HTMLDivElement | null>(null);
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const chartApiRef = useRef<IChartApi | null>(null);
+  const mainSeriesRef = useRef<ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area"> | null>(null);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const activeSpec = useMemo(
+    () => TIMEFRAME_SPECS.find((t) => t.id === timeframeId) ?? TIMEFRAME_SPECS[5],
+    [timeframeId],
+  );
+
+  useEffect(() => {
+    onTimeframeChange?.(activeSpec.label);
+  }, [activeSpec.label, onTimeframeChange]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(INDICATOR_STORAGE_KEY, JSON.stringify(indicators));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [indicators]);
+
+  useEffect(() => {
+    setDrawings(loadDrawings(drawingStorageKey));
+  }, [drawingStorageKey]);
+
+  const persistDrawings = useCallback(
+    (next: HorizontalDrawing[]) => {
+      setDrawings(next);
+      try {
+        window.localStorage.setItem(drawingStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [drawingStorageKey],
+  );
+
+  // Fetch sources + real historical candles from existing FastAPI endpoints
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMarketData() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const srcParams = new URLSearchParams({
+          instrument: "XAUUSD",
+          timeframe: activeSpec.nativeValue,
+          min_candles: "1",
+        });
+        const srcResp = await authenticatedFetch(
+          `/api/v1/market-data/sources?${srcParams.toString()}`,
+        );
+        if (!srcResp.ok) throw new Error(`Unable to load candle sources (HTTP ${srcResp.status}).`);
+
+        const srcJson: CandleSource[] = await srcResp.json();
+        if (cancelled) return;
+        setSources(srcJson);
+
+        if (srcJson.length === 0) {
+          setSelectedSource("");
+          setRawCandles([]);
+          return;
+        }
+
+        const preferredMt5 = srcJson.find((s) => s.source.toLowerCase() === "mt5");
+        const activeSource = srcJson.some((s) => s.source === selectedSource)
+          ? selectedSource
+          : (preferredMt5 ?? srcJson[0]).source;
+        setSelectedSource(activeSource);
+
+        let url = "";
+        if (rangePreset === "latest") {
+          const params = new URLSearchParams({
+            instrument: "XAUUSD",
+            timeframe: activeSpec.nativeValue,
+            source: activeSource,
+            limit: activeSpec.kind === "aggregated" ? "1000" : "300",
+          });
+          url = `/api/v1/market-data/candles/latest?${params.toString()}`;
+        } else {
+          const now = new Date();
+          let startIso: string | null = null;
+          let endIso: string | null = null;
+
+          if (rangePreset === "today") {
+            startIso = new Date(
+              Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+            ).toISOString();
+          } else if (rangePreset === "yesterday") {
+            const yStart = new Date(
+              Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1),
+            );
+            const yEnd = new Date(
+              Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+            );
+            startIso = yStart.toISOString();
+            endIso = yEnd.toISOString();
+          } else if (rangePreset === "7d") {
+            startIso = new Date(now.getTime() - 7 * 86400_000).toISOString();
+          } else if (rangePreset === "30d") {
+            startIso = new Date(now.getTime() - 30 * 86400_000).toISOString();
+          } else if (rangePreset === "90d") {
+            startIso = new Date(now.getTime() - 90 * 86400_000).toISOString();
+          } else if (rangePreset === "180d") {
+            startIso = new Date(now.getTime() - 180 * 86400_000).toISOString();
+          } else if (rangePreset === "365d") {
+            startIso = new Date(now.getTime() - 365 * 86400_000).toISOString();
+          } else if (rangePreset === "custom") {
+            if (customStart) startIso = new Date(`${customStart}:00Z`).toISOString();
+            if (customEnd) endIso = new Date(`${customEnd}:00Z`).toISOString();
+          }
+
+          const params = new URLSearchParams({
+            instrument: "XAUUSD",
+            timeframe: activeSpec.nativeValue,
+            source: activeSource,
+            limit: "5000",
+          });
+          if (startIso) params.set("start", startIso);
+          if (endIso) params.set("end", endIso);
+          url = `/api/v1/market-data/candles?${params.toString()}`;
+        }
+
+        const candleResp = await authenticatedFetch(url);
+        if (!candleResp.ok) {
+          throw new Error(`Unable to load stored candles (HTTP ${candleResp.status}).`);
+        }
+        const candleJson: StoredCandle[] = await candleResp.json();
+        if (cancelled) return;
+
+        const normalized = normalizeCandles(candleJson);
+        setRawCandles(normalized);
+        setTablePage(1);
+        setReplayActive(false);
+        setReplayPlaying(false);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load market data.");
+          setRawCandles([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadMarketData();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authenticatedFetch,
+    activeSpec.nativeValue,
+    activeSpec.kind,
+    selectedSource,
+    rangePreset,
+    customStart,
+    customEnd,
+    refreshTrigger,
+    reloadNonce,
+  ]);
+
+  // Derived candles: aggregated -> session filtered -> replay sliced
+  const processedCandles = useMemo(() => {
+    const agg = aggregateCandles(rawCandles, activeSpec);
+    return filterBySession(agg, sessionFilter);
+  }, [rawCandles, activeSpec, sessionFilter]);
+
+  const visibleCandles = useMemo(() => {
+    if (!replayActive) return processedCandles;
+    return processedCandles.slice(0, Math.max(1, Math.min(replayIndex, processedCandles.length)));
+  }, [processedCandles, replayActive, replayIndex]);
+
+  const candleByTime = useMemo(() => {
+    const m = new Map<number, NormalizedCandle>();
+    for (const c of visibleCandles) m.set(c.timeSec, c);
+    return m;
+  }, [visibleCandles]);
+
+  // Replay timer
+  useEffect(() => {
+    if (!replayActive || !replayPlaying) return;
+    const id = window.setInterval(() => {
+      setReplayIndex((idx) => {
+        if (idx >= processedCandles.length) {
+          setReplayPlaying(false);
+          return idx;
+        }
+        return idx + 1;
+      });
+    }, replaySpeedMs);
+    return () => window.clearInterval(id);
+  }, [replayActive, replayPlaying, replaySpeedMs, processedCandles.length]);
+
+  // Mount & update Lightweight Charts
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container || visibleCandles.length === 0) return;
+
+    const chart = createChart(container, {
+      layout: {
+        background: { type: ColorType.Solid, color: "#0B1017" },
+        textColor: "#8C9AA8",
+        fontFamily: '"IBM Plex Mono", monospace',
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { color: "rgba(38, 52, 67, 0.55)", style: LineStyle.Dotted },
+        horzLines: { color: "rgba(38, 52, 67, 0.55)", style: LineStyle.Dotted },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: "#D6B15E", width: 1, style: LineStyle.Dashed },
+        horzLine: { color: "#D6B15E", width: 1, style: LineStyle.Dashed },
+      },
+      rightPriceScale: {
+        borderColor: "#263443",
+        scaleMargins: { top: 0.08, bottom: indicators.volume ? 0.22 : 0.08 },
+      },
+      timeScale: {
+        borderColor: "#263443",
+        timeVisible: true,
+        secondsVisible: false,
+      },
+      width: container.clientWidth,
+      height: 460,
+    });
+    chartApiRef.current = chart;
+
+    // Main price series
+    let mainSeries: ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area">;
+    if (chartType === "candlestick") {
+      mainSeries = chart.addCandlestickSeries({
+        upColor: "#45B8A5",
+        downColor: "#D96B6B",
+        borderUpColor: "#45B8A5",
+        borderDownColor: "#D96B6B",
+        wickUpColor: "#45B8A5",
+        wickDownColor: "#D96B6B",
+      });
+      mainSeries.setData(
+        visibleCandles.map((c) => ({
+          time: c.timeSec as UTCTimestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        })),
+      );
+    } else if (chartType === "bar") {
+      mainSeries = chart.addBarSeries({
+        upColor: "#45B8A5",
+        downColor: "#D96B6B",
+      });
+      mainSeries.setData(
+        visibleCandles.map((c) => ({
+          time: c.timeSec as UTCTimestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        })),
+      );
+    } else if (chartType === "line") {
+      mainSeries = chart.addLineSeries({ color: "#D6B15E", lineWidth: 2 });
+      mainSeries.setData(
+        visibleCandles.map((c) => ({ time: c.timeSec as UTCTimestamp, value: c.close })),
+      );
+    } else {
+      mainSeries = chart.addAreaSeries({
+        lineColor: "#D6B15E",
+        topColor: "rgba(214, 177, 94, 0.28)",
+        bottomColor: "rgba(214, 177, 94, 0.02)",
+        lineWidth: 2,
+      });
+      mainSeries.setData(
+        visibleCandles.map((c) => ({ time: c.timeSec as UTCTimestamp, value: c.close })),
+      );
+    }
+    mainSeriesRef.current = mainSeries;
+
+    // Volume histogram
+    if (indicators.volume) {
+      const volSeries = chart.addHistogramSeries({
+        priceFormat: { type: "volume" },
+        priceScaleId: "",
+      });
+      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      volSeries.setData(
+        visibleCandles.map((c) => ({
+          time: c.timeSec as UTCTimestamp,
+          value: c.volume,
+          color: c.close >= c.open ? "rgba(69, 184, 165, 0.35)" : "rgba(217, 107, 107, 0.35)",
+        })),
+      );
+    }
+
+    // Calculated Technical Indicator overlays
+    if (indicators.sma) {
+      const pts = computeSMA(visibleCandles, indicators.smaPeriod);
+      if (pts.length > 0) {
+        const s = chart.addLineSeries({
+          color: "#D6B15E",
+          lineWidth: 2,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+        });
+        s.setData(pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
+    }
+
+    if (indicators.ema) {
+      const pts = computeEMA(visibleCandles, indicators.emaPeriod);
+      if (pts.length > 0) {
+        const s = chart.addLineSeries({
+          color: "#5EA6D6",
+          lineWidth: 2,
+          priceLineVisible: false,
+        });
+        s.setData(pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
+    }
+
+    if (indicators.vwap) {
+      const pts = computeVWAP(visibleCandles);
+      if (pts.length > 0) {
+        const s = chart.addLineSeries({
+          color: "#B48EAD",
+          lineWidth: 1,
+          priceLineVisible: false,
+        });
+        s.setData(pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
+    }
+
+    if (indicators.bb) {
+      const bb = computeBollinger(visibleCandles, indicators.bbPeriod, 2);
+      if (bb.upper.length > 0) {
+        const up = chart.addLineSeries({
+          color: "rgba(140, 154, 168, 0.7)",
+          lineWidth: 1,
+          priceLineVisible: false,
+        });
+        const lo = chart.addLineSeries({
+          color: "rgba(140, 154, 168, 0.7)",
+          lineWidth: 1,
+          priceLineVisible: false,
+        });
+        up.setData(bb.upper.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+        lo.setData(bb.lower.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
+    }
+
+    // Horizontal drawings
+    priceLinesRef.current = drawings.map((d) =>
+      mainSeries.createPriceLine({
+        price: d.price,
+        color: d.color,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: d.label,
+      }),
+    );
+
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time || typeof param.time !== "number") {
+        setHoveredCandle(null);
+        return;
+      }
+      setHoveredCandle(candleByTime.get(param.time) ?? null);
+    });
+
+    if (autoScroll) {
+      chart.timeScale().fitContent();
+    }
+
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w && w > 0) chart.applyOptions({ width: Math.floor(w) });
+    });
+    ro.observe(container);
+
+    return () => {
+      ro.disconnect();
+      chart.remove();
+      chartApiRef.current = null;
+      mainSeriesRef.current = null;
+      priceLinesRef.current = [];
+    };
+  }, [visibleCandles, chartType, indicators, drawings, autoScroll, candleByTime]);
+
+  // Zoom & navigation helpers
+  const zoomChart = (factor: number) => {
+    const ts = chartApiRef.current?.timeScale();
+    const range = ts?.getVisibleLogicalRange();
+    if (!ts || !range) return;
+    const center = (range.from + range.to) / 2;
+    const half = ((range.to - range.from) / 2) * factor;
+    ts.setVisibleLogicalRange({ from: center - half, to: center + half });
+  };
+
+  const fitAll = () => chartApiRef.current?.timeScale().fitContent();
+  const jumpLatest = () => chartApiRef.current?.timeScale().scrollToRealTime();
+
+  const toggleFullscreen = () => {
+    const el = terminalRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void el.requestFullscreen?.();
+    }
+  };
+
+  const jumpToTimestamp = (sec: number) => {
+    const idx = visibleCandles.findIndex((c) => c.timeSec >= sec);
+    if (idx === -1) return;
+    const ts = chartApiRef.current?.timeScale();
+    ts?.setVisibleLogicalRange({ from: Math.max(0, idx - 25), to: idx + 25 });
+  };
+
+  const handleJumpDateSubmit = () => {
+    if (!jumpDateInput) return;
+    const ms = Date.parse(`${jumpDateInput}:00Z`);
+    if (Number.isFinite(ms)) jumpToTimestamp(Math.floor(ms / 1000));
+  };
+
+  const handleAddDrawing = () => {
+    const parsed = Number(newLinePrice || hoveredCandle?.close || visibleCandles[visibleCandles.length - 1]?.close);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const next: HorizontalDrawing = {
+      id: `hl-${Date.now()}`,
+      price: parsed,
+      label: newLineLabel.trim() || "Level",
+      color: "#D6B15E",
+    };
+    persistDrawings([...drawings, next]);
+    setNewLinePrice("");
+  };
+
+  const handleExportCsv = () => {
+    if (visibleCandles.length === 0) return;
+    const csv = buildCandlesCsv(visibleCandles, "XAUUSD", activeSpec.label);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `XAUUSD_${activeSpec.label}_${selectedSource || "mt5"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Analytics
+  const integrity = useMemo(
+    () => analyzeDataIntegrity(visibleCandles, activeSpec.intervalSeconds),
+    [visibleCandles, activeSpec.intervalSeconds],
+  );
+  const stats = useMemo(() => computeMarketStats(visibleCandles), [visibleCandles]);
+  const activeSourceMeta = sources.find((s) => s.source === selectedSource);
+
+  const displayCandle = hoveredCandle ?? visibleCandles[visibleCandles.length - 1] ?? null;
+  const spread =
+    quote && Number.isFinite(Number(quote.ask) - Number(quote.bid))
+      ? Number(quote.ask) - Number(quote.bid)
+      : null;
+
+  // Historical table filtering & pagination
+  const filteredTableCandles = useMemo(() => {
+    const rev = [...visibleCandles].reverse();
+    if (!tableSearch.trim()) return rev;
+    const q = tableSearch.trim().toLowerCase();
+    return rev.filter((c) => fmtUtc(c.timestamp).toLowerCase().includes(q));
+  }, [visibleCandles, tableSearch]);
+
+  const PAGE_SIZE = 20;
+  const totalPages = Math.max(1, Math.ceil(filteredTableCandles.length / PAGE_SIZE));
+  const pagedCandles = filteredTableCandles.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE);
+
+  return (
+    <div ref={terminalRef} className="mdt-root">
+      {/* A. MARKET HEADER BAR */}
+      <section className="ov-panel mdt-header-bar" aria-label="XAUUSD live market bar">
+        <div className="mdt-header-left">
+          <div className="ov-title-row">
+            <span className="mdt-symbol">XAUUSD</span>
+            <span className="ov-pair-chip">
+              {activeSpec.label} · {activeSpec.kind === "native" ? "Native" : `Aggregated (${activeSpec.nativeValue})`}
+            </span>
+            <span className={`ov-badge-muted ${quoteAge?.fresh ? "ov-text-positive" : "ov-text-warning"}`}>
+              {quoteAge ? (quoteAge.fresh ? `LIVE MT5 · ${quoteAge.label}` : `DELAYED/STALE · ${quoteAge.label}`) : "HISTORICAL ONLY"}
+            </span>
+          </div>
+          <div className="mdt-quote-strip">
+            <span>BID <strong className="ov-text-primary">{fmtPrice(quote?.bid)}</strong></span>
+            <span>ASK <strong className="ov-text-primary">{fmtPrice(quote?.ask)}</strong></span>
+            <span>SPREAD <strong className="ov-text-gold">{spread !== null ? `${spread.toFixed(2)} pts` : "—"}</strong></span>
+            <span>
+              PERIOD{" "}
+              <strong className={stats && stats.periodChange >= 0 ? "ov-text-positive" : "ov-text-negative"}>
+                {stats ? `${stats.periodChange >= 0 ? "+" : ""}${stats.periodChange.toFixed(2)} (${stats.periodChangePct.toFixed(2)}%)` : "—"}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="mdt-header-right">
+          <label className="mdt-inline-field">
+            <span className="ov-label-sm">SOURCE</span>
+            <select
+              className="mdt-select"
+              value={selectedSource}
+              onChange={(e) => setSelectedSource(e.target.value)}
+              disabled={sources.length === 0}
+            >
+              {sources.length === 0 && <option value="">No source</option>}
+              {sources.map((s) => (
+                <option key={s.source} value={s.source}>
+                  {s.source} ({s.candle_count} bars)
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="ov-sma-btn active"
+            onClick={handleExportCsv}
+            disabled={visibleCandles.length === 0}
+          >
+            <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">download</span>
+            <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            className="ov-icon-btn"
+            aria-label="Reload candles"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            disabled={loading}
+          >
+            <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">refresh</span>
+          </button>
+        </div>
+      </section>
+
+      {/* B. CHART TOOLBAR (Timeframes, Chart Types, Range, Session, Zoom, Indicators, Drawings, Replay) */}
+      <section className="ov-panel mdt-toolbar" aria-label="Chart controls">
+        {/* Row 1: Timeframes + Chart Type + Zoom */}
+        <div className="mdt-toolbar-row">
+          <div className="mdt-tf-scroll" role="tablist" aria-label="Timeframes">
+            {TIMEFRAME_SPECS.map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                role="tab"
+                aria-selected={tf.id === timeframeId}
+                className={`ov-tf-btn ${tf.id === timeframeId ? "active" : ""}`}
+                title={`${tf.label} (${tf.kind})`}
+                onClick={() => setTimeframeId(tf.id)}
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mdt-btn-group">
+            {(["candlestick", "bar", "line", "area"] as ChartType[]).map((ct) => (
+              <button
+                key={ct}
+                type="button"
+                className={`ov-tf-btn ${chartType === ct ? "active" : ""}`}
+                onClick={() => setChartType(ct)}
+              >
+                {ct === "candlestick" ? "Candles" : ct === "bar" ? "OHLC" : ct === "line" ? "Line" : "Area"}
+              </button>
+            ))}
+          </div>
+
+          <div className="mdt-btn-group">
+            <button type="button" className="ov-tf-btn" onClick={() => zoomChart(0.75)} title="Zoom in">+</button>
+            <button type="button" className="ov-tf-btn" onClick={() => zoomChart(1.35)} title="Zoom out">−</button>
+            <button type="button" className="ov-tf-btn" onClick={fitAll} title="Fit all data">Fit</button>
+            <button type="button" className="ov-tf-btn" onClick={jumpLatest} title="Jump to latest">Latest</button>
+            <button
+              type="button"
+              className={`ov-tf-btn ${autoScroll ? "active" : ""}`}
+              onClick={() => setAutoScroll((v) => !v)}
+              title="Toggle auto-fit on load"
+            >
+              Auto
+            </button>
+            <button type="button" className="ov-tf-btn" onClick={toggleFullscreen} title="Fullscreen">
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">fullscreen</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Date Range, Session Filter, Jump to Date, Indicators, Drawings, Replay */}
+        <div className="mdt-toolbar-row">
+          <div className="mdt-filter-group">
+            <select
+              aria-label="Historical date range"
+              className="mdt-select"
+              value={rangePreset}
+              onChange={(e) => setRangePreset(e.target.value as RangePreset)}
+            >
+              <option value="latest">Latest 300 bars</option>
+              <option value="today">Today (UTC)</option>
+              <option value="yesterday">Yesterday (UTC)</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="180d">Last 6 months</option>
+              <option value="365d">Last year</option>
+              <option value="all">All available history</option>
+              <option value="custom">Custom UTC range...</option>
+            </select>
+
+            {rangePreset === "custom" && (
+              <>
+                <input
+                  type="datetime-local"
+                  aria-label="Start UTC"
+                  className="mdt-input"
+                  value={customStart}
+                  onChange={(e) => setCustomStart(e.target.value)}
+                />
+                <input
+                  type="datetime-local"
+                  aria-label="End UTC"
+                  className="mdt-input"
+                  value={customEnd}
+                  onChange={(e) => setCustomEnd(e.target.value)}
+                />
+              </>
+            )}
+
+            <select
+              aria-label="Trading session filter"
+              className="mdt-select"
+              value={sessionFilter}
+              onChange={(e) => setSessionFilter(e.target.value as SessionFilter)}
+            >
+              <option value="all">All Sessions</option>
+              <option value="asia">Asia (00–08 UTC)</option>
+              <option value="london">London (07–16 UTC)</option>
+              <option value="ny">New York (12–21 UTC)</option>
+            </select>
+
+            <input
+              type="datetime-local"
+              aria-label="Jump to date UTC"
+              className="mdt-input"
+              value={jumpDateInput}
+              onChange={(e) => setJumpDateInput(e.target.value)}
+              title="Jump chart to UTC date/time"
+            />
+            <button type="button" className="ov-sma-btn" onClick={handleJumpDateSubmit}>
+              Jump
+            </button>
+          </div>
+
+          <div className="mdt-filter-group">
+            <button
+              type="button"
+              className={`ov-sma-btn ${showIndicatorsMenu ? "active" : ""}`}
+              onClick={() => {
+                setShowIndicatorsMenu((v) => !v);
+                setShowDrawingsMenu(false);
+              }}
+            >
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">show_chart</span>
+              <span>Indicators</span>
+            </button>
+
+            <button
+              type="button"
+              className={`ov-sma-btn ${showDrawingsMenu ? "active" : ""}`}
+              onClick={() => {
+                setShowDrawingsMenu((v) => !v);
+                setShowIndicatorsMenu(false);
+              }}
+            >
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">horizontal_rule</span>
+              <span>Levels ({drawings.length})</span>
+            </button>
+
+            <button
+              type="button"
+              className={`ov-sma-btn ${replayActive ? "active" : ""}`}
+              disabled={processedCandles.length < 5}
+              onClick={() => {
+                if (replayActive) {
+                  setReplayActive(false);
+                  setReplayPlaying(false);
+                } else {
+                  setReplayIndex(Math.min(20, processedCandles.length));
+                  setReplayActive(true);
+                  setReplayPlaying(false);
+                }
+              }}
+            >
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">replay</span>
+              <span>{replayActive ? "Exit Replay" : "Replay"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Indicators Popover Bar */}
+        {showIndicatorsMenu && (
+          <div className="mdt-subbar">
+            <span className="ov-label-sm">CALCULATED OVERLAYS:</span>
+            <label className="mdt-check">
+              <input
+                type="checkbox"
+                checked={indicators.sma}
+                onChange={(e) => setIndicators({ ...indicators, sma: e.target.checked })}
+              />
+              SMA
+              <input
+                type="number"
+                min={2}
+                max={200}
+                className="mdt-num-input"
+                value={indicators.smaPeriod}
+                onChange={(e) => setIndicators({ ...indicators, smaPeriod: Math.max(2, Number(e.target.value) || 20) })}
+              />
+            </label>
+            <label className="mdt-check">
+              <input
+                type="checkbox"
+                checked={indicators.ema}
+                onChange={(e) => setIndicators({ ...indicators, ema: e.target.checked })}
+              />
+              EMA
+              <input
+                type="number"
+                min={2}
+                max={200}
+                className="mdt-num-input"
+                value={indicators.emaPeriod}
+                onChange={(e) => setIndicators({ ...indicators, emaPeriod: Math.max(2, Number(e.target.value) || 50) })}
+              />
+            </label>
+            <label className="mdt-check">
+              <input
+                type="checkbox"
+                checked={indicators.vwap}
+                onChange={(e) => setIndicators({ ...indicators, vwap: e.target.checked })}
+              />
+              VWAP
+            </label>
+            <label className="mdt-check">
+              <input
+                type="checkbox"
+                checked={indicators.bb}
+                onChange={(e) => setIndicators({ ...indicators, bb: e.target.checked })}
+              />
+              Bollinger ({indicators.bbPeriod}, 2)
+            </label>
+            <label className="mdt-check">
+              <input
+                type="checkbox"
+                checked={indicators.volume}
+                onChange={(e) => setIndicators({ ...indicators, volume: e.target.checked })}
+              />
+              Tick Volume
+            </label>
+          </div>
+        )}
+
+        {/* Horizontal Level Drawings Bar */}
+        {showDrawingsMenu && (
+          <div className="mdt-subbar">
+            <span className="ov-label-sm">SUPPORT / RESISTANCE LINES (SAVED LOCALLY):</span>
+            <input
+              type="number"
+              step="0.01"
+              placeholder={displayCandle ? displayCandle.close.toFixed(2) : "Price"}
+              className="mdt-input"
+              value={newLinePrice}
+              onChange={(e) => setNewLinePrice(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Label"
+              className="mdt-input"
+              value={newLineLabel}
+              onChange={(e) => setNewLineLabel(e.target.value)}
+            />
+            <button type="button" className="ov-sma-btn active" onClick={handleAddDrawing}>
+              + Add H-Line
+            </button>
+            {drawings.map((d) => (
+              <span key={d.id} className="mdt-drawing-chip">
+                {d.label}: {d.price.toFixed(2)}
+                <button
+                  type="button"
+                  aria-label={`Remove ${d.label}`}
+                  onClick={() => persistDrawings(drawings.filter((x) => x.id !== d.id))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Historical Market Replay Bar */}
+        {replayActive && (
+          <div className="mdt-subbar mdt-replay-bar">
+            <span className="ov-label-sm ov-text-gold">HISTORICAL REPLAY (READ-ONLY)</span>
+            <button
+              type="button"
+              className="ov-tf-btn active"
+              onClick={() => setReplayPlaying((p) => !p)}
+            >
+              {replayPlaying ? "Pause" : "Play"}
+            </button>
+            <button
+              type="button"
+              className="ov-tf-btn"
+              onClick={() => setReplayIndex((i) => Math.max(1, i - 1))}
+            >
+              ◀ -1 Bar
+            </button>
+            <button
+              type="button"
+              className="ov-tf-btn"
+              onClick={() => setReplayIndex((i) => Math.min(processedCandles.length, i + 1))}
+            >
+              +1 Bar ▶
+            </button>
+            <button
+              type="button"
+              className="ov-tf-btn"
+              onClick={() => {
+                setReplayPlaying(false);
+                setReplayIndex(Math.min(20, processedCandles.length));
+              }}
+            >
+              Reset
+            </button>
+            <select
+              aria-label="Replay speed"
+              className="mdt-select"
+              value={replaySpeedMs}
+              onChange={(e) => setReplaySpeedMs(Number(e.target.value))}
+            >
+              <option value={1000}>1x</option>
+              <option value={500}>2x</option>
+              <option value={200}>5x</option>
+            </select>
+            <span className="ov-mono-xs ov-text-secondary">
+              Bar {replayIndex} / {processedCandles.length} ·{" "}
+              {visibleCandles[visibleCandles.length - 1]
+                ? fmtUtc(visibleCandles[visibleCandles.length - 1].timestamp)
+                : "—"}
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* C. INTERACTIVE CHART + CANDLE INSPECTION HUD */}
+      <section className="ov-panel mdt-chart-card">
+        <div className="mdt-hud">
+          {displayCandle ? (
+            <>
+              <span className="ov-mono-xs ov-text-secondary">{fmtUtc(displayCandle.timestamp)}</span>
+              <span className="ov-mono-xs">O <strong>{displayCandle.open.toFixed(2)}</strong></span>
+              <span className="ov-mono-xs">H <strong>{displayCandle.high.toFixed(2)}</strong></span>
+              <span className="ov-mono-xs">L <strong>{displayCandle.low.toFixed(2)}</strong></span>
+              <span className="ov-mono-xs">C <strong>{displayCandle.close.toFixed(2)}</strong></span>
+              <span className="ov-mono-xs">
+                Range <strong>{(displayCandle.high - displayCandle.low).toFixed(2)}</strong>
+              </span>
+              <span className="ov-mono-xs">Vol <strong>{displayCandle.volume}</strong></span>
+              <span
+                className={`ov-mono-xs ${
+                  displayCandle.close >= displayCandle.open ? "ov-text-positive" : "ov-text-negative"
+                }`}
+              >
+                {displayCandle.close >= displayCandle.open ? "▲ Bullish" : "▼ Bearish"}
+              </span>
+            </>
+          ) : (
+            <span className="ov-mono-xs ov-text-secondary">Hover a candle to inspect OHLCV</span>
+          )}
+        </div>
+
+        {loading && <p className="ov-chart-message" role="status">Loading stored historical candles...</p>}
+        {!loading && error && <p className="ov-chart-message ov-text-negative" role="status">{error}</p>}
+        {!loading && !error && visibleCandles.length === 0 && (
+          <p className="ov-chart-message">
+            No completed candles match the selected timeframe, source, or date/session filter.
+          </p>
+        )}
+        {!loading && !error && visibleCandles.length > 0 && (
+          <div ref={chartContainerRef} className="mdt-chart-canvas" />
+        )}
+      </section>
+
+      {/* D. SECONDARY RESEARCH PANELS: Data Integrity + Market Statistics */}
+      <div className="mdt-info-grid">
+        <article className="ov-panel">
+          <header className="ov-panel-header">
+            <div className="ov-title-row">
+              <h2 className="ov-panel-title">Data Quality &amp; Integrity</h2>
+              <span className="ov-badge-muted">
+                {integrity.missingIntervals > 0 || integrity.invalidOhlc > 0 ? "GAPS DETECTED" : "VERIFIED"}
+              </span>
+            </div>
+            <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">fact_check</span>
+          </header>
+
+          {(integrity.missingIntervals > 0 || integrity.invalidOhlc > 0) && (
+            <p className="mdt-warning-box" role="status">
+              Incomplete series detected ({integrity.missingIntervals} missing intervals,{" "}
+              {integrity.invalidOhlc} invalid OHLC). Gaps are preserved — never fabricated.
+            </p>
+          )}
+
+          <div className="ov-divider-list">
+            <div className="ov-list-row">
+              <span className="ov-body-md ov-text-secondary">Earliest loaded candle</span>
+              <span className="ov-mono-xs ov-text-primary">{fmtUtc(integrity.earliest)}</span>
+            </div>
+            <div className="ov-list-row">
+              <span className="ov-body-md ov-text-secondary">Latest loaded candle</span>
+              <span className="ov-mono-xs ov-text-primary">{fmtUtc(integrity.latest)}</span>
+            </div>
+            <div className="ov-list-row">
+              <span className="ov-body-md ov-text-secondary">Loaded / Total stored</span>
+              <span className="ov-mono-sm ov-text-positive">
+                {integrity.loadedCount} / {activeSourceMeta?.candle_count ?? 0}
+              </span>
+            </div>
+            <div className="ov-list-row">
+              <span className="ov-body-md ov-text-secondary">Missing candle intervals</span>
+              <span className={`ov-mono-sm ${integrity.missingIntervals > 0 ? "ov-text-warning" : "ov-text-positive"}`}>
+                {integrity.missingIntervals}
+              </span>
+            </div>
+            <div className="ov-list-row">
+              <span className="ov-body-md ov-text-secondary">Duplicates / Invalid OHLC</span>
+              <span className="ov-mono-sm ov-text-secondary">
+                {integrity.duplicateTimestamps} / {integrity.invalidOhlc}
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <article className="ov-panel">
+          <header className="ov-panel-header">
+            <div className="ov-title-row">
+              <h2 className="ov-panel-title">Market Statistics</h2>
+              <span className="ov-badge-muted">N = {stats?.sampleSize ?? 0}</span>
+            </div>
+            <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">query_stats</span>
+          </header>
+
+          {!stats ? (
+            <p className="ov-empty-msg">Load stored candles to compute real statistics.</p>
+          ) : (
+            <div className="ov-divider-list">
+              <div className="ov-list-row">
+                <span className="ov-body-md ov-text-secondary">Avg / Max candle range</span>
+                <span className="ov-mono-sm ov-text-primary">
+                  {stats.avgRange.toFixed(2)} / {stats.maxRange.toFixed(2)} pts
+                </span>
+              </div>
+              <div className="ov-list-row">
+                <span className="ov-body-md ov-text-secondary">Bullish / Bearish bars</span>
+                <span className="ov-mono-sm ov-text-primary">
+                  <span className="ov-text-positive">{stats.bullishCount}</span> /{" "}
+                  <span className="ov-text-negative">{stats.bearishCount}</span> ({stats.bullishPct.toFixed(1)}% up)
+                </span>
+              </div>
+              <div className="ov-list-row">
+                <span className="ov-body-md ov-text-secondary">Historical volatility (σ)</span>
+                <span className="ov-mono-sm ov-text-primary">{stats.volatilityPct.toFixed(3)}%</span>
+              </div>
+              <div className="ov-list-row">
+                <span className="ov-body-md ov-text-secondary">Calculated RSI(14) / ATR(14)</span>
+                <span className="ov-mono-sm ov-text-gold">
+                  {stats.rsi14 !== null ? stats.rsi14.toFixed(1) : "—"} /{" "}
+                  {stats.atr14 !== null ? stats.atr14.toFixed(2) : "—"}
+                </span>
+              </div>
+              <div className="ov-list-row">
+                <span className="ov-body-md ov-text-secondary">Avg tick volume</span>
+                <span className="ov-mono-sm ov-text-secondary">{Math.round(stats.avgVolume)}</span>
+              </div>
+            </div>
+          )}
+        </article>
+      </div>
+
+      {/* E. HISTORICAL CANDLE EXPLORER (Searchable + Paginated + Click-to-Jump) */}
+      <article className="ov-panel">
+        <header className="ov-panel-header">
+          <div className="ov-title-row">
+            <h2 className="ov-panel-title">Historical Candle Records</h2>
+            <span className="ov-badge-muted">{filteredTableCandles.length} BARS</span>
+          </div>
+          <div className="mdt-filter-group">
+            <input
+              type="search"
+              aria-label="Filter candles by UTC timestamp"
+              placeholder="Filter UTC date/time (e.g. 2026-12-02 05:)"
+              className="mdt-input"
+              value={tableSearch}
+              onChange={(e) => {
+                setTableSearch(e.target.value);
+                setTablePage(1);
+              }}
+            />
+            <span className="ov-mono-xs ov-text-secondary">
+              Page {tablePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="ov-tf-btn"
+              disabled={tablePage <= 1}
+              onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              className="ov-tf-btn"
+              disabled={tablePage >= totalPages}
+              onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        </header>
+
+        {pagedCandles.length === 0 ? (
+          <p className="ov-empty-msg">No historical candles to display.</p>
+        ) : (
+          <div className="mdt-table-wrap">
+            <table className="mdt-table">
+              <thead>
+                <tr>
+                  <th>Timestamp (UTC)</th>
+                  <th>Open</th>
+                  <th>High</th>
+                  <th>Low</th>
+                  <th>Close</th>
+                  <th>Range</th>
+                  <th>Volume</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedCandles.map((c) => {
+                  const up = c.close >= c.open;
+                  return (
+                    <tr
+                      key={`${c.id}-${c.timeSec}`}
+                      className="mdt-table-row"
+                      onClick={() => jumpToTimestamp(c.timeSec)}
+                      title="Click to jump chart to this candle"
+                    >
+                      <td className="ov-mono-xs">{fmtUtc(c.timestamp)}</td>
+                      <td className="ov-mono-xs">{c.open.toFixed(2)}</td>
+                      <td className="ov-mono-xs">{c.high.toFixed(2)}</td>
+                      <td className="ov-mono-xs">{c.low.toFixed(2)}</td>
+                      <td className={`ov-mono-xs ${up ? "ov-text-positive" : "ov-text-negative"}`}>
+                        {c.close.toFixed(2)}
+                      </td>
+                      <td className="ov-mono-xs">{(c.high - c.low).toFixed(2)}</td>
+                      <td className="ov-mono-xs">{c.volume}</td>
+                      <td className="ov-mono-xs ov-text-secondary">{c.source}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </article>
+    </div>
+  );
+}

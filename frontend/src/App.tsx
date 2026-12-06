@@ -1,5 +1,7 @@
-﻿import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import StrategyWorkspace from "./StrategyWorkspace";
+import MarketChart from "./MarketChart";
+import MarketDataTerminal from "./MarketDataTerminal";
 
 type LoginResponse = {
   access_token: string;
@@ -185,6 +187,21 @@ function formatTimestamp(value: string): string {
     : date.toLocaleString();
 }
 
+const QUOTE_POLL_INTERVAL_MS = 3000;
+const QUOTE_FRESH_MAX_AGE_MS = 15_000;
+
+function formatQuoteAge(timestamp: string, nowMs: number): { label: string; fresh: boolean } {
+  const ts = Date.parse(timestamp);
+  if (!Number.isFinite(ts)) return { label: "Unknown", fresh: false };
+  const ageMs = Math.max(0, nowMs - ts);
+  const ageSec = Math.floor(ageMs / 1000);
+  if (ageSec < 60) return { label: `${ageSec}s ago`, fresh: ageMs <= QUOTE_FRESH_MAX_AGE_MS };
+  const ageMin = Math.floor(ageSec / 60);
+  if (ageMin < 60) return { label: `${ageMin}m ago`, fresh: false };
+  const ageHr = Math.floor(ageMin / 60);
+  return { label: `${ageHr}h ago`, fresh: false };
+}
+
 function App() {
   const [initialSession] = useState<StoredAuthSession | null>(
     () => readStoredAuthSession(),
@@ -220,6 +237,10 @@ function App() {
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
+  const [activeNav, setActiveNav] = useState("overview");
+  const [activeTimeframe, setActiveTimeframe] = useState("M15");
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  const [chartRefreshNonce, setChartRefreshNonce] = useState(0);
 
   const tokenRef = useRef<string | null>(initialSession?.accessToken ?? null);
   const expiryRef = useRef<number | null>(initialSession?.expiresAt ?? null);
@@ -385,7 +406,9 @@ function App() {
       );
     }
 
-    setLastRefreshed(Date.now());
+    const now = Date.now();
+    setLastRefreshed(now);
+    setClockNow(now);
     setRefreshing(false);
   }, [authenticatedFetch]);
 
@@ -407,12 +430,99 @@ function App() {
     };
   }, [token, loadDashboardData]);
 
+  // Real-time MT5 XAUUSD quote polling (non-overlapping, pauses when tab is hidden).
+  useEffect(() => {
+    if (!token) return;
+
+    let cancelled = false;
+    let timerId: number | null = null;
+    let controller: AbortController | null = null;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(() => {
+        void pollLatestQuote();
+      }, QUOTE_POLL_INTERVAL_MS);
+    };
+
+    const pollLatestQuote = async () => {
+      if (cancelled || !tokenRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        scheduleNext();
+        return;
+      }
+
+      controller = new AbortController();
+      try {
+        const response = await authenticatedFetch(
+          "/api/v1/market-data/quotes/latest?instrument=XAUUSD&source=mt5",
+          { signal: controller.signal },
+        );
+
+        if (cancelled) return;
+
+        if (!response.ok) {
+          setQuoteState("unavailable");
+          setQuoteError(`Market data request failed (HTTP ${response.status}).`);
+        } else {
+          const data: unknown = await response.json();
+          if (cancelled) return;
+
+          if (data !== null && !isValidMarketQuote(data)) {
+            setQuote(null);
+            setQuoteState("unavailable");
+            setQuoteError("The market data response was invalid.");
+          } else {
+            setQuote(data);
+            setQuoteState("ready");
+            setQuoteError("");
+            setLastRefreshed(Date.now());
+          }
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (tokenRef.current) {
+          setQuoteState("unavailable");
+          setQuoteError(
+            err instanceof Error ? err.message : "Market data is currently unavailable.",
+          );
+        }
+      } finally {
+        controller = null;
+        if (!cancelled) {
+          setClockNow(Date.now());
+          scheduleNext();
+        }
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !cancelled) {
+        if (timerId !== null) window.clearTimeout(timerId);
+        void pollLatestQuote();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      controller?.abort();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [token, authenticatedFetch]);
+
   useEffect(() => {
     if (!token || !expiresAt) return;
 
     const updateCountdown = () => {
-      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      const now = Date.now();
+      const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
       setRemainingSeconds(remaining);
+      setClockNow(now);
 
       if (remaining === 0) {
         endSession("Your session has expired. Please sign in again.");
@@ -583,238 +693,738 @@ function App() {
         : null;
 
     const activeStrategies = strategies.filter((item) => item.status === "active").length;
+    const latestMid =
+      quote && Number.isFinite(Number(quote.bid)) && Number.isFinite(Number(quote.ask))
+        ? (Number(quote.bid) + Number(quote.ask)) / 2
+        : null;
+    const refreshedLabel =
+      lastRefreshed !== null ? new Date(lastRefreshed).toLocaleTimeString() : "—";
+    const quoteAge = quote ? formatQuoteAge(quote.timestamp, clockNow) : null;
+
+    const navItems = [
+      { id: "overview", href: "#overview", icon: "dashboard", label: "Overview" },
+      { id: "market-data", href: "#market-data", icon: "candlestick_chart", label: "Market Data" },
+      { id: "strategies", href: "#strategies", icon: "account_tree", label: "Strategies" },
+      { id: "signals", href: "#signal-history", icon: "receipt_long", label: "Signal History" },
+      { id: "research", href: "#ai-research", icon: "history", label: "AI Research" },
+      { id: "execution", href: "#execution-status", icon: "database", label: "Execution Status" },
+      { id: "security", href: "#security", icon: "settings", label: "Security" },
+    ];
+
+    const pageTitles: Record<string, { title: string; subtitle: string }> = {
+      overview: {
+        title: "Trading overview",
+        subtitle: "Institutional XAUUSD market research and strategy evaluation terminal",
+      },
+      "market-data": {
+        title: "Market Data",
+        subtitle: "Real-time MT5 XAUUSD quote feed and stored completed candle history",
+      },
+      strategies: {
+        title: "Strategies",
+        subtitle: "Configure, manage, and evaluate XAUUSD research strategies",
+      },
+      signals: {
+        title: "Signal History",
+        subtitle: "Recorded read-only strategy signals and evaluation logs",
+      },
+      research: {
+        title: "AI Research",
+        subtitle: "Out-of-sample walk-forward strategy research and evaluation",
+      },
+      execution: {
+        title: "Execution Status",
+        subtitle: "Read-only research guardrails and broker execution status",
+      },
+      security: {
+        title: "Account Security",
+        subtitle: "Administrator password management and active session controls",
+      },
+    };
+    const currentHeader = pageTitles[activeNav] ?? pageTitles.overview;
+
+    const strategyStatusMeta = (status: Strategy["status"]) => {
+      if (status === "active") return { label: "Active", dot: "ov-bg-positive", text: "ov-text-positive" };
+      if (status === "paused") return { label: "Paused", dot: "ov-bg-warning", text: "ov-text-warning" };
+      if (status === "draft") return { label: "Draft", dot: "ov-bg-secondary", text: "ov-text-secondary" };
+      return { label: "Archived", dot: "ov-bg-secondary", text: "ov-text-secondary" };
+    };
 
     return (
-      <main className="app-shell">
-        <header className="topbar">
-          <a className="brand" href="/" aria-label="XAU Trading home">
-            <span className="brand-mark">X</span>
-            <span>XAU<span className="brand-light">TRADING</span></span>
-          </a>
-          <div className="session-controls">
-            <span className="session-indicator">
-              <span className="online-dot" />
-              SESSION ACTIVE
-            </span>
-            <span className="session-countdown" aria-live="off">
-              {minutes}:{String(seconds).padStart(2, "0")}
-            </span>
-            <button className="logout-button" onClick={handleLogout}>Sign out</button>
-          </div>
-        </header>
-
-        <section className="dashboard-content">
-          <div className="welcome-block">
-            <span className="eyebrow">PRIVATE TRADING ENVIRONMENT</span>
-            <div className="dashboard-heading-row">
-              <div>
-                <h1>Trading overview</h1>
-                <p>Your authenticated workspace and system data at a glance.</p>
+      <div className="ov-shell" id="Terminal-Shell">
+        {/* LAYER: Sidebar (240px fixed, full height) */}
+        <aside className="ov-sidebar" aria-label="Primary Navigation">
+          <div>
+            <a className="ov-brand" href="/" aria-label="Aurelia Quant home">
+              <div className="ov-brand-mark">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4 15L10 4L16 15H13.4L10 9L6.6 15H4Z" fill="#0B1017" />
+                  <rect x="8.5" y="12.5" width="3" height="2.5" fill="#0B1017" />
+                </svg>
               </div>
-              <button
-                className="secondary-button refresh-button"
-                type="button"
-                onClick={() => void loadDashboardData()}
-                disabled={refreshing}
-              >
-                {refreshing ? "Refreshing..." : "Refresh data"}
-              </button>
+              <span className="ov-brand-name">Aurelia Quant</span>
+            </a>
+
+            <nav aria-label="Workspace navigation" className="ov-nav">
+              {navItems.map((item) => {
+                const isActive = activeNav === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setActiveNav(item.id);
+                    }}
+                    className={isActive ? "ov-nav-link active" : "ov-nav-link"}
+                  >
+                    <span className="material-symbols-outlined ov-icon-20" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span>{item.label}</span>
+                  </a>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="ov-sidebar-footer">
+            <div role="status" className="ov-readonly-card">
+              <span className="ov-readonly-icon">
+                <span className="material-symbols-outlined ov-icon-16 ov-text-gold" aria-hidden="true">
+                  lock
+                </span>
+              </span>
+              <div className="ov-readonly-text">
+                <span className="ov-body-medium ov-text-primary">Demo · Read-only</span>
+                <span className="ov-mono-xs ov-text-positive">SESSION ACTIVE</span>
+                <span className="ov-mono-xs ov-text-secondary" aria-live="off">
+                  {minutes}:{String(seconds).padStart(2, "0")} remaining
+                </span>
+              </div>
             </div>
           </div>
+        </aside>
 
-          <div className="status-grid">
-            <article className="status-card">
-              <span className="card-label">PORTFOLIO ACCOUNTS</span>
-              <strong className="card-value">{accounts.length}</strong>
-              <span className="card-description">Configured portfolio accounts</span>
-            </article>
-            <article className="status-card">
-              <span className="card-label">ACTIVE STRATEGIES</span>
-              <strong className="card-value">{strategyState === "ready" ? activeStrategies : "—"}</strong>
-              <span className="card-description">
-                {strategyState === "ready" ? `${strategies.length} strategies registered` : "Strategy data not confirmed"}
-              </span>
-            </article>
-            <article className="status-card">
-              <span className="card-label">TRADING ENGINE</span>
-              <strong className="card-value">Inactive</strong>
-              <span className="card-description">Broker order execution is not enabled</span>
-            </article>
-          </div>
-
-          <section className="data-grid" aria-label="Trading data">
-            <article className="data-panel market-panel">
-              <div className="panel-heading">
-                <div>
-                  <span className="eyebrow">MARKET DATA</span>
-                  <h2>XAU / USD</h2>
-                </div>
-                <span className="data-source">SOURCE: MT5</span>
+        {/* MAIN CONTENT AREA */}
+        <div className="ov-main-wrap" id="terminal-overview">
+          {/* LAYER: Header (Title + 3 Compact Top-Right Metric Pills + Actions) */}
+          <header className="ov-header">
+            <div className="ov-header-left">
+              <div className="ov-title-row">
+                <h1 className="ov-page-title">{currentHeader.title}</h1>
+                <span className="ov-pair-chip">XAUUSD · {activeTimeframe}</span>
+                <span role="status" className="ov-badge-muted">
+                  {quoteAge ? (quoteAge.fresh ? `LIVE MT5 · ${quoteAge.label}` : `STALE · ${quoteAge.label}`) : "READ-ONLY"}
+                </span>
               </div>
-
-              {quoteState === "loading" && <p className="panel-message">Loading latest stored quote...</p>}
-              {quoteState === "unavailable" && (
-                <p className="panel-message panel-error" role="status">
-                  {quoteError || "Market quote unavailable."}
-                </p>
-              )}
-              {quoteState === "ready" && !quote && (
-                <p className="panel-message">No stored XAUUSD quote is available.</p>
-              )}
-              {quoteState === "ready" && quote && (
-                <>
-                  <div className="quote-values">
-                    <div>
-                      <span className="quote-label">BID</span>
-                      <strong>{formatPrice(quote.bid)}</strong>
-                    </div>
-                    <div>
-                      <span className="quote-label">ASK</span>
-                      <strong>{formatPrice(quote.ask)}</strong>
-                    </div>
-                  </div>
-                  <div className="quote-meta">
-                    <span>Spread: {spread === null ? "—" : formatPrice(spread)}</span>
-                    <span>Source: {quote.source}</span>
-                  </div>
-                  <p className="quote-timestamp">Stored timestamp: {formatTimestamp(quote.timestamp)}</p>
-                </>
-              )}
-              <p className="panel-footnote">Latest stored quote — not a guaranteed live price or executable trading price.</p>
-            </article>
-
-            <article className="data-panel">
-              <div className="panel-heading">
-                <div>
-                  <span className="eyebrow">PORTFOLIO</span>
-                  <h2>Accounts</h2>
-                </div>
-                <span className="panel-count">{accounts.length}</span>
-              </div>
-              {accounts.length === 0 ? (
-                <p className="panel-message">No portfolio accounts are configured.</p>
-              ) : (
-                <ul className="account-list">
-                  {accounts.map((account) => (
-                    <li key={account.id}>
-                      <span className="account-avatar">{account.name.trim().charAt(0).toUpperCase() || "A"}</span>
-                      <span className="account-details">
-                        <strong>{account.name}</strong>
-                        <small>Account #{account.id}</small>
-                      </span>
-                      <span className="account-currency">{account.currency}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="panel-footnote">Account configuration only. Balances and open positions are not displayed here.</p>
-            </article>
-</section>
-
-          <StrategyWorkspace
-            strategies={strategies}
-            strategyState={strategyState}
-            strategyError={strategyError}
-            authenticatedFetch={authenticatedFetch}
-            onStrategiesChanged={loadDashboardData}
-          />
-
-          <section className="workspace-panel">
-            <div>
-              <span className="eyebrow">EXECUTION STATUS</span>
-              <h2>Trading engine disabled</h2>
-              <p>
-                Market data and strategy records are available for monitoring.
-                Automated order placement remains disabled.
+              <p className="ov-body-md ov-text-secondary">
+                {currentHeader.subtitle}
               </p>
             </div>
-            <div className="workspace-status">EXECUTION OFF</div>
-          </section>
 
-          <section className="security-panel">
-            <div className="security-panel-heading">
-              <div>
-                <span className="eyebrow">ACCOUNT SECURITY</span>
-                <h2>Password management</h2>
-                <p>Change your administrator password securely.</p>
+            <div className="ov-header-right">
+              <div className="ov-metric-pill">
+                <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                  show_chart
+                </span>
+                <div className="ov-metric-pill-text">
+                  <span className="ov-label-sm">LATEST PRICE</span>
+                  <span className="ov-mono-md ov-text-primary">
+                    {latestMid !== null ? formatPrice(latestMid) : "—"}
+                  </span>
+                </div>
               </div>
+
+              <div className="ov-metric-pill">
+                <span className="material-symbols-outlined ov-icon-18 ov-text-positive" aria-hidden="true">
+                  trending_up
+                </span>
+                <div className="ov-metric-pill-text">
+                  <span className="ov-label-sm">ACTIVE STRATEGIES</span>
+                  <span className="ov-mono-md ov-text-positive">
+                    {strategyState === "ready" ? `${activeStrategies} / ${strategies.length}` : "—"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="ov-metric-pill">
+                <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">
+                  swap_horiz
+                </span>
+                <div className="ov-metric-pill-text">
+                  <span className="ov-label-sm">SPREAD</span>
+                  <span className="ov-mono-md ov-text-gold">
+                    {spread !== null ? `${formatPrice(spread)} pts` : "—"}
+                  </span>
+                </div>
+              </div>
+
               <button
-                className="secondary-button"
                 type="button"
+                aria-label="Refresh data"
+                title={refreshing ? "Refreshing..." : "Refresh data"}
+                className="ov-icon-btn"
                 onClick={() => {
-                  setShowPasswordChange((value) => !value);
-                  setPasswordError("");
-                  setPasswordNotice("");
+                  setChartRefreshNonce((n) => n + 1);
+                  void loadDashboardData();
                 }}
+                disabled={refreshing}
               >
-                {showPasswordChange ? "Cancel" : "Change password"}
+                <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
+                  refresh
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="ov-account-btn"
+                onClick={handleLogout}
+              >
+                <span className="ov-avatar-circle" aria-hidden="true">AQ</span>
+                <span className="ov-mono-xs">Sign out</span>
               </button>
             </div>
+          </header>
 
-            {showPasswordChange && (
-              <form className="password-change-form" onSubmit={handlePasswordChange}>
-                <label htmlFor="current-password">Current password</label>
-                <input
-                  id="current-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  maxLength={128}
-                  required
-                  disabled={passwordLoading}
-                />
-                <label htmlFor="new-password">New password</label>
-                <input
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                  minLength={14}
-                  maxLength={128}
-                  required
-                  disabled={passwordLoading}
-                />
-                <label htmlFor="confirm-password">Confirm new password</label>
-                <input
-                  id="confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  minLength={14}
-                  maxLength={128}
-                  required
-                  disabled={passwordLoading}
-                />
-                <p className="password-hint">
-                  Use at least 14 characters. Your current session will end after a successful change.
-                </p>
-                {passwordError && <div className="error-message" role="alert">{passwordError}</div>}
-                <button className="login-button password-submit" type="submit" disabled={passwordLoading}>
-                  {passwordLoading ? "Updating password..." : "Update password"}
-                </button>
-              </form>
-            )}
-            {passwordNotice && <div className="success-message" role="status">{passwordNotice}</div>}
+          {/* LAYER: Gold-Tinted Terminal Status Banner */}
+          <section className="ov-status-banner" aria-label="Research terminal status">
+            <div className="ov-banner-left">
+              <div className="ov-banner-icon-box">
+                <span className="material-symbols-outlined ov-icon-20 ov-text-gold" aria-hidden="true">
+                  verified_user
+                </span>
+              </div>
+              <div className="ov-banner-copy">
+                <span className="ov-panel-title ov-text-gold">Read-Only Research Terminal</span>
+                <span className="ov-body-md ov-text-secondary">
+                  Stored market data · Strategy evaluation only · Order execution disabled
+                </span>
+              </div>
+            </div>
+
+            <div className="ov-banner-chips">
+              <div className="ov-status-chip">
+                <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : "ov-bg-warning"}`} />
+                <span className="ov-mono-xs ov-text-primary">
+                  {quoteState === "ready"
+                    ? quote
+                      ? `MT5 (${quote.source}) · ${quoteAge?.fresh ? "live" : `stale ${quoteAge?.label ?? ""}`}`
+                      : "MT5 · no stored quote"
+                    : quoteState === "unavailable"
+                      ? "MT5 · unavailable"
+                      : "MT5 · checking"}
+                </span>
+              </div>
+              <div className="ov-status-chip">
+                <span className="material-symbols-outlined ov-icon-16 ov-text-gold" aria-hidden="true">
+                  shield
+                </span>
+                <span className="ov-mono-xs ov-text-gold">Execution: Disabled</span>
+              </div>
+              <div className="ov-status-chip">
+                <span className="material-symbols-outlined ov-icon-16 ov-text-secondary" aria-hidden="true">
+                  schedule
+                </span>
+                <span className="ov-mono-xs ov-text-secondary">
+                  Checked {refreshedLabel}
+                </span>
+              </div>
+            </div>
           </section>
-          {lastRefreshed !== null && (
-            <p className="last-refreshed">Dashboard data checked: {new Date(lastRefreshed).toLocaleTimeString()}</p>
-          )}
-        </section>
 
-        <footer className="app-footer">
-          <span>XAU TRADING PLATFORM</span>
-          <span>Private installation · Local access</span>
-        </footer>
-      </main>
+          {/* PAGE VIEW: OVERVIEW (Clean home dashboard only) */}
+          {activeNav === "overview" && (
+          <main className="ov-workspace-grid" aria-label="Trading data">
+            {/* LEFT COLUMN: Chart + Bottom 2-Column Sub-Grid */}
+            <div className="ov-col-left">
+              <MarketChart
+                authenticatedFetch={authenticatedFetch}
+                accountsCount={accounts.length}
+                refreshTrigger={chartRefreshNonce}
+                onTimeframeChange={setActiveTimeframe}
+              />
+
+              <div className="ov-subgrid">
+                {/* Portfolio Accounts Panel */}
+                <article className="ov-panel ov-panel-stretch" id="accounts-panel">
+                  <header className="ov-panel-header">
+                    <div className="ov-title-row">
+                      <h2 className="ov-panel-title">Portfolio Accounts</h2>
+                      <span className="ov-badge-muted">{accounts.length} CONFIGURED</span>
+                    </div>
+                    <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                      account_balance_wallet
+                    </span>
+                  </header>
+
+                  {accounts.length === 0 ? (
+                    <p className="ov-empty-msg">No portfolio accounts are configured.</p>
+                  ) : (
+                    <div className="ov-divider-list">
+                      {accounts.map((account) => (
+                        <div key={account.id} className="ov-list-row">
+                          <div className="ov-list-row-left">
+                            <span className="ov-acct-badge">
+                              {account.name.trim().charAt(0).toUpperCase() || "A"}
+                            </span>
+                            <div className="ov-list-row-copy">
+                              <span className="ov-body-medium ov-text-primary">{account.name}</span>
+                              <span className="ov-mono-xs ov-text-secondary">Account #{account.id}</span>
+                            </div>
+                          </div>
+                          <span className="ov-badge-muted">{account.currency}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="ov-panel-note">
+                    Account configuration only. Balances and open positions are not displayed here.
+                  </p>
+                </article>
+
+                {/* Data Integrity Panel */}
+                <article className="ov-panel ov-panel-stretch" id="data-integrity">
+                  <header className="ov-panel-header">
+                    <div className="ov-title-row">
+                      <h2 className="ov-panel-title">Data Integrity</h2>
+                      <span className="ov-badge-muted">LIVE CHECK</span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Refresh feed status"
+                      className="ov-ghost-icon-btn"
+                      onClick={() => void loadDashboardData()}
+                      disabled={refreshing}
+                    >
+                      <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
+                        refresh
+                      </span>
+                    </button>
+                  </header>
+
+                  <div className="ov-divider-list ov-divider-stretch">
+                    <div className="ov-list-row">
+                      <div className="ov-list-row-left">
+                        <span
+                          className={`material-symbols-outlined ov-icon-18 ${
+                            quoteState === "unavailable"
+                              ? "ov-text-negative"
+                              : quoteAge?.fresh
+                                ? "ov-text-positive"
+                                : "ov-text-warning"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {quoteState === "unavailable"
+                            ? "error"
+                            : quoteAge?.fresh
+                              ? "check_circle"
+                              : "warning"}
+                        </span>
+                        <span className="ov-body-md ov-text-primary">Data source health</span>
+                      </div>
+                      <span
+                        className={`ov-mono-sm ${
+                          quoteState === "unavailable"
+                            ? "ov-text-negative"
+                            : quoteAge?.fresh
+                              ? "ov-text-positive"
+                              : "ov-text-warning"
+                        }`}
+                      >
+                        {quoteState === "ready"
+                          ? quote
+                            ? quoteAge?.fresh
+                              ? `MT5 (${quote.source}) · Live`
+                              : `MT5 (${quote.source}) · Stale (${quoteAge?.label})`
+                            : "No stored quote"
+                          : quoteState === "unavailable"
+                            ? "Unavailable"
+                            : "Checking..."}
+                      </span>
+                    </div>
+
+                    <div className="ov-list-row">
+                      <div className="ov-list-row-left">
+                        <span
+                          className={`material-symbols-outlined ov-icon-18 ${
+                            strategyState === "ready"
+                              ? "ov-text-positive"
+                              : strategyState === "unavailable"
+                                ? "ov-text-negative"
+                                : "ov-text-warning"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {strategyState === "ready"
+                            ? "check_circle"
+                            : strategyState === "unavailable"
+                              ? "error"
+                              : "schedule"}
+                        </span>
+                        <span className="ov-body-md ov-text-primary">Registered strategies</span>
+                      </div>
+                      <span
+                        className={`ov-mono-sm ${
+                          strategyState === "ready"
+                            ? "ov-text-positive"
+                            : strategyState === "unavailable"
+                              ? "ov-text-negative"
+                              : "ov-text-secondary"
+                        }`}
+                      >
+                        {strategyState === "ready"
+                          ? `${strategies.length} total (${activeStrategies} active)`
+                          : strategyState === "unavailable"
+                            ? "Unavailable"
+                            : "Checking..."}
+                      </span>
+                    </div>
+
+                    <div className="ov-list-row">
+                      <div className="ov-list-row-left">
+                        <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                          shield
+                        </span>
+                        <span className="ov-body-md ov-text-primary">Order execution</span>
+                      </div>
+                      <span className="ov-mono-sm ov-text-secondary">Disabled (Read-only)</span>
+                    </div>
+
+                    <div className="ov-list-row">
+                      <div className="ov-list-row-left">
+                        <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                          schedule
+                        </span>
+                        <span className="ov-body-md ov-text-primary">Last successful check</span>
+                      </div>
+                      <span className="ov-mono-sm ov-text-secondary">{refreshedLabel}</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Market Snapshot + Strategy Monitor */}
+            <div className="ov-col-right">
+              {/* Market Snapshot */}
+              <article className="ov-panel ov-snapshot-panel" id="market-data">
+                <header className="ov-panel-header">
+                  <div className="ov-title-row">
+                    <h2 className="ov-panel-title">Market Snapshot</h2>
+                    <span className="ov-badge-muted">
+                      {quote ? `SOURCE: ${quote.source.toUpperCase()}` : "MT5 FEED"}
+                    </span>
+                  </div>
+                  <span className="material-symbols-outlined ov-icon-20 ov-text-gold" aria-hidden="true">
+                    analytics
+                  </span>
+                </header>
+
+                {quoteState === "loading" && (
+                  <p className="ov-empty-msg">Loading latest stored quote...</p>
+                )}
+                {quoteState === "unavailable" && (
+                  <p className="ov-empty-msg ov-text-negative" role="status">
+                    {quoteError || "Market quote unavailable."}
+                  </p>
+                )}
+                {quoteState === "ready" && !quote && (
+                  <p className="ov-empty-msg">No stored XAUUSD quote is available.</p>
+                )}
+
+                <div className="ov-divider-list">
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        trending_down
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Bid Price</span>
+                    </div>
+                    <span className="ov-mono-sm ov-text-primary">
+                      {quote ? formatPrice(quote.bid) : "—"}
+                    </span>
+                  </div>
+
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        trending_up
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Ask Price</span>
+                    </div>
+                    <span className="ov-mono-sm ov-text-primary">
+                      {quote ? formatPrice(quote.ask) : "—"}
+                    </span>
+                  </div>
+
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        swap_horiz
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Spread (Bid/Ask)</span>
+                    </div>
+                    <span className="ov-mono-sm ov-text-primary">
+                      {spread !== null ? `${formatPrice(spread)} pts` : "—"}
+                    </span>
+                  </div>
+
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        public
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Quote Source</span>
+                    </div>
+                    <span className="ov-mono-sm ov-text-primary">
+                      {quote ? quote.source : "—"}
+                    </span>
+                  </div>
+
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        schedule
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Stored Timestamp</span>
+                    </div>
+                    <span
+                      className={`ov-mono-sm ${
+                        quoteAge?.fresh
+                          ? "ov-text-positive"
+                          : quote
+                            ? "ov-text-warning"
+                            : "ov-text-secondary"
+                      }`}
+                    >
+                      {quote ? `${formatTimestamp(quote.timestamp)} (${quoteAge?.label})` : "—"}
+                    </span>
+                  </div>
+
+                  <div className="ov-list-row">
+                    <div className="ov-list-row-left">
+                      <span className="material-symbols-outlined ov-icon-18 ov-text-secondary" aria-hidden="true">
+                        layers
+                      </span>
+                      <span className="ov-body-md ov-text-secondary">Active Timeframe</span>
+                    </div>
+                    <span className="ov-mono-sm ov-text-gold">{activeTimeframe}</span>
+                  </div>
+                </div>
+
+                <div className="ov-readonly-strip">
+                  <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">
+                    visibility
+                  </span>
+                  <span className="ov-mono-xs">STORED DATA · READ-ONLY MODE</span>
+                </div>
+              </article>
+
+              {/* Strategy Monitor */}
+              <article className="ov-panel ov-strategy-monitor">
+                <header className="ov-panel-header">
+                  <div className="ov-title-row">
+                    <h2 className="ov-panel-title">Strategy Monitor</h2>
+                    <span className="ov-badge-muted">
+                      {strategyState === "ready" ? `${strategies.length} TOTAL` : "SYNCING"}
+                    </span>
+                  </div>
+                  <a
+                    href="#strategies"
+                    aria-label="Open Strategies"
+                    className="ov-ghost-icon-btn"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setActiveNav("strategies");
+                    }}
+                  >
+                    <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
+                      open_in_new
+                    </span>
+                  </a>
+                </header>
+
+                {strategyState === "loading" && (
+                  <p className="ov-empty-msg">Loading strategies...</p>
+                )}
+                {strategyState === "unavailable" && (
+                  <p className="ov-empty-msg ov-text-negative" role="status">
+                    {strategyError || "Strategy data is currently unavailable."}
+                  </p>
+                )}
+                {strategyState === "ready" && strategies.length === 0 && (
+                  <p className="ov-empty-msg">No strategies have been registered.</p>
+                )}
+                {strategyState === "ready" && strategies.length > 0 && (
+                  <div className="ov-strategy-cards">
+                    {strategies.slice(0, 4).map((strategy) => {
+                      const meta = strategyStatusMeta(strategy.status);
+                      return (
+                        <div key={strategy.id} className="ov-strategy-item">
+                          <div className="ov-list-row-left">
+                            <span className={`ov-dot ${meta.dot}`} />
+                            <div className="ov-list-row-copy">
+                              <span className="ov-body-medium ov-text-primary">{strategy.name}</span>
+                              <span className="ov-mono-xs ov-text-secondary">
+                                Updated {formatTimestamp(strategy.updated_at)}
+                              </span>
+                            </div>
+                          </div>
+                          <span className={`ov-status-tag ${meta.text}`}>{meta.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            </div>
+          </main>
+          )}
+
+          {/* PAGE VIEW: MARKET DATA (Professional XAUUSD Market Data Terminal) */}
+          {activeNav === "market-data" && (
+            <main className="ov-page-stack" aria-label="Market data">
+              <MarketDataTerminal
+                authenticatedFetch={authenticatedFetch}
+                quote={quote}
+                quoteAge={quoteAge}
+                refreshTrigger={chartRefreshNonce}
+                onTimeframeChange={setActiveTimeframe}
+              />
+            </main>
+          )}
+
+          {/* PAGE VIEW: STRATEGIES / SIGNAL HISTORY / AI RESEARCH */}
+          {(activeNav === "strategies" || activeNav === "signals" || activeNav === "research") && (
+            <main className="ov-page-stack" aria-label="Strategy workspace">
+              <StrategyWorkspace
+                strategies={strategies}
+                strategyState={strategyState}
+                strategyError={strategyError}
+                authenticatedFetch={authenticatedFetch}
+                onStrategiesChanged={loadDashboardData}
+              />
+            </main>
+          )}
+
+          {/* PAGE VIEW: EXECUTION STATUS */}
+          {activeNav === "execution" && (
+            <main className="ov-page-stack" aria-label="Execution status">
+              <section className="ov-panel ov-exec-panel" id="execution-status">
+                <div>
+                  <span className="ov-label-sm">EXECUTION STATUS</span>
+                  <h2 className="ov-panel-title">Trading engine disabled</h2>
+                  <p className="ov-body-md ov-text-secondary">
+                    Market data and strategy records are available for monitoring.
+                    Automated order placement remains disabled.
+                  </p>
+                </div>
+                <div className="workspace-status">EXECUTION OFF</div>
+              </section>
+            </main>
+          )}
+
+          {/* PAGE VIEW: ACCOUNT SECURITY */}
+          {activeNav === "security" && (
+            <main className="ov-page-stack" aria-label="Account security">
+              <section className="ov-panel ov-security-panel" id="account-security">
+                <div className="security-panel-heading">
+                  <div>
+                    <span className="ov-label-sm">ACCOUNT SECURITY</span>
+                    <h2 className="ov-panel-title">Password management</h2>
+                    <p className="ov-body-md ov-text-secondary">
+                      Change your administrator password securely.
+                    </p>
+                  </div>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => {
+                      setShowPasswordChange((value) => !value);
+                      setPasswordError("");
+                      setPasswordNotice("");
+                    }}
+                  >
+                    {showPasswordChange ? "Cancel" : "Change password"}
+                  </button>
+                </div>
+
+                {showPasswordChange && (
+                  <form className="password-change-form" onSubmit={handlePasswordChange}>
+                    <label htmlFor="current-password">Current password</label>
+                    <input
+                      id="current-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      maxLength={128}
+                      required
+                      disabled={passwordLoading}
+                    />
+                    <label htmlFor="new-password">New password</label>
+                    <input
+                      id="new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      minLength={14}
+                      maxLength={128}
+                      required
+                      disabled={passwordLoading}
+                    />
+                    <label htmlFor="confirm-password">Confirm new password</label>
+                    <input
+                      id="confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      minLength={14}
+                      maxLength={128}
+                      required
+                      disabled={passwordLoading}
+                    />
+                    <p className="password-hint">
+                      Use at least 14 characters. Your current session will end after a successful change.
+                    </p>
+                    {passwordError && <div className="error-message" role="alert">{passwordError}</div>}
+                    <button className="login-button password-submit" type="submit" disabled={passwordLoading}>
+                      {passwordLoading ? "Updating password..." : "Update password"}
+                    </button>
+                  </form>
+                )}
+                {passwordNotice && <div className="success-message" role="status">{passwordNotice}</div>}
+              </section>
+            </main>
+          )}
+        </div>
+      </div>
     );
   }
 
   return (
     <main className="login-layout">
       <section className="login-visual">
+        <img
+          src="/logo-cover.png"
+          alt=""
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: "0",
+            left: "0",
+            width: "165px",
+            height: "150px",
+            objectFit: "cover",
+            zIndex: 5,
+            pointerEvents: "none"
+          }}
+        />
         <div className="visual-content">
           <a className="brand visual-brand" href="/">
             <span className="brand-mark">X</span>
@@ -842,8 +1452,8 @@ function App() {
             <span>XAU<span className="brand-light">TRADING</span></span>
           </div>
           <span className="eyebrow">ADMINISTRATOR ACCESS</span>
-          <h2>Welcome back</h2>
-          <p className="login-subtitle">Sign in to access your private trading workspace.</p>
+          <h2><span className="login-title-accent">AI</span> Trading</h2>
+          <p className="login-subtitle">Sign in to your account</p>
           {notice && <div className="success-message" role="status">{notice}</div>}
           <form onSubmit={handleLogin} className="login-form">
             <label htmlFor="username">Username</label>
@@ -888,15 +1498,15 @@ function App() {
               type="submit"
               disabled={loading || !username.trim() || !password}
             >
-              {loading ? "Authenticating..." : "Sign in to workspace"}
+              {loading ? "Authenticating..." : "Sign in"}
               {!loading && <span aria-hidden="true">→</span>}
             </button>
           </form>
           <div className="security-note">
             <span className="security-icon">◇</span>
             <span>
-              Protected administrator access.
-              This tab's session survives refresh and expires automatically.
+              Your account is protected with advanced
+              security and encryption. Your session expires automatically.
             </span>
           </div>
         </div>
@@ -909,6 +1519,11 @@ function App() {
 }
 
 export default App;
+
+
+
+
+
 
 
 

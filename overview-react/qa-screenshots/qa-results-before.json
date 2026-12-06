@@ -1,0 +1,530 @@
+[
+  {
+    "check": "[1920x1080] no horizontal scrollbar",
+    "result": "PASS",
+    "evidence": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920,
+      "overflow": false
+    }
+  },
+  {
+    "check": "[1920x1080] sidebar 240px",
+    "result": "PASS",
+    "evidence": "240px"
+  },
+  {
+    "check": "[1920x1080] main grid 1fr + 420px",
+    "result": "PASS",
+    "evidence": "1196px 420px"
+  },
+  {
+    "check": "[1920x1080] chart grid params column",
+    "result": "PASS",
+    "evidence": "842px 280px"
+  },
+  {
+    "check": "[1920x1080] no overlapping panels",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1920x1080] nothing escapes its panel",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1920x1080] no clipped text",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1920x1080] no wrapped single-line labels",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1920x1080] panel alignment (<=1px)",
+    "result": "PASS",
+    "evidence": {
+      "chartTop_vs_snapshotTop": 0,
+      "signals_vs_integrity_top": 0,
+      "signals_vs_integrity_bottom": 0,
+      "leftColBottom_vs_rightColBottom": 0
+    }
+  },
+  {
+    "check": "[1920x1080] chart scales, axes not cut",
+    "result": "FAIL",
+    "evidence": {
+      "svgBox": "808x340",
+      "scale": 0.918,
+      "drawnHeight": 312,
+      "letterboxPx": 28,
+      "axisLabels": 10,
+      "axisLabelsCut": []
+    }
+  },
+  {
+    "check": "Tailwind: no DOM class missing from compiled CSS",
+    "result": "FAIL",
+    "evidence": {
+      "used": 113,
+      "unknown": [
+        "dark"
+      ]
+    }
+  },
+  {
+    "check": "Tailwind: custom tokens compute to spec",
+    "result": "PASS",
+    "evidence": "text-page-title=28px/36px/600; text-panel-title=16px/600; text-mono-xs=11px ls 0.4px; text-mono-sm=12px; text-body-md=14px/20px; text-label-sm=11px ls 0.7px; bg-gold-tint=rgb(36, 34, 29); bg-surface-panel=rgb(23, 33, 44); bg-surface-sidebar=rgb(17, 25, 35); bg-surface-canvas=rgb(11, 16, 23); border-border-subtle=rgb(38, 52, 67); text-gold-accent=rgb(214, 177, 94); text-status-positive=rgb(69, 184, 165); text-text-secondary=rgb(140, 154, 168); p-md=16px; p-lg=24px; gap-sm=8px; gap-md=16px; px-lg=24px; rounded=8px; rounded-sm=4px; duration-state-change=0.1s; font-mono=\"IBM Plex Mono\", monospace; font-title=\"IBM Plex Sans\", sans-serif"
+  },
+  {
+    "check": "Fonts: IBM Plex Sans + Mono loaded",
+    "result": "PASS",
+    "evidence": {
+      "families": [
+        "IBM Plex Mono",
+        "IBM Plex Sans",
+        "Material Symbols Outlined 100"
+      ],
+      "body": "\"IBM Plex Sans\", sans-serif"
+    }
+  },
+  {
+    "check": "Icons: Material Symbols render as glyphs",
+    "result": "FAIL",
+    "evidence": {
+      "icons": 31,
+      "unique": 25,
+      "rawWord": []
+    }
+  },
+  {
+    "check": "Contrast WCAG AA (all text nodes)",
+    "result": "PASS",
+    "evidence": {
+      "checked": 103,
+      "min": 4.86,
+      "at": "↓ Bearish · Mean Reversion Ban",
+      "fails": []
+    }
+  },
+  {
+    "check": "Numbers use IBM Plex Mono + tabular-nums",
+    "result": "FAIL",
+    "evidence": [
+      "\"00:00 UTC\" mono=true tabular=false",
+      "\"XAUUSD · M5\" mono=true tabular=false",
+      "\"MT5 demo · connected\" mono=true tabular=false",
+      "\"SMA(20) Overlay\" mono=true tabular=false",
+      "\"XAUUSD · M5 Price Structure\" mono=false tabular=false",
+      "\"O: 0000.00 · H: 0000.00 · L: 0\" mono=true tabular=false",
+      "\"SMA (20)\" mono=true tabular=false",
+      "\"XAUUSD · M5 · Logged\" mono=true tabular=false",
+      "\"XAUUSD · M15 · Logged\" mono=true tabular=false",
+      "\"XAUUSD · M5 · Evaluated\" mono=true tabular=false",
+      "\"XAUUSD · H1 · Filtered\" mono=true tabular=false",
+      "\"MT5 Demo (Nominal)\" mono=true tabular=false",
+      "\"0 gaps detected\" mono=true tabular=false",
+      "\"Volatility (ATR 14)\" mono=false tabular=false",
+      "\"XAUUSD · M5 · 00:00 UTC\" mono=true tabular=false",
+      "\"XAUUSD · M15 · 00:00 UTC\" mono=true tabular=false",
+      "\"XAUUSD · H1 · 00:00 UTC\" mono=true tabular=false",
+      "\"XAUUSD · M5 · —\" mono=true tabular=false",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"0000.00\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"00:00 UTC\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"00:00 UTC\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"00:00 UTC\" ff=\"IBM Plex Mono\", monospace fvn=normal",
+      "svg \"00:00 UTC\" ff=\"IBM Plex Mono\", monospace fvn=normal"
+    ]
+  },
+  {
+    "check": "Baseline: no trading/profit/safety wording",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "Baseline: every region labelled sample/illustrative",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "Baseline: no mixed \"(sample)\" tagging inside a panel",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "Baseline: scope says Demo + Simulation + Read-only",
+    "result": "FAIL",
+    "evidence": {
+      "demo": true,
+      "simulation": false,
+      "readOnly": true
+    }
+  },
+  {
+    "check": "Baseline: no unlabelled \"connected\" broker claim",
+    "result": "FAIL",
+    "evidence": [
+      "MT5 demo · connected"
+    ]
+  },
+  {
+    "check": "[1920x1080] console clean on load",
+    "result": "FAIL",
+    "evidence": [
+      "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  },
+  {
+    "check": "[1440x900] no horizontal scrollbar",
+    "result": "PASS",
+    "evidence": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "overflow": false
+    }
+  },
+  {
+    "check": "[1440x900] sidebar 240px",
+    "result": "PASS",
+    "evidence": "240px"
+  },
+  {
+    "check": "[1440x900] main grid 1fr + 420px",
+    "result": "PASS",
+    "evidence": "716px 420px"
+  },
+  {
+    "check": "[1440x900] chart grid params column",
+    "result": "PASS",
+    "evidence": "362px 280px"
+  },
+  {
+    "check": "[1440x900] no overlapping panels",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1440x900] nothing escapes its panel",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1440x900] no clipped text",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1440x900] no wrapped single-line labels",
+    "result": "FAIL",
+    "evidence": [
+      "\"XAUUSD · M5 Price Structure\" (48px / lh 24)",
+      "\"SAMPLE DATA\" (34px / lh 16)",
+      "\"O: 0000.00 · H: 0000.00 · L: 0000.00 · C: 0000.00\" (32px / lh 16)",
+      "\"↑ Bullish · SMA Crossover (sample)\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)",
+      "\"↑ Bullish · SMA Crossover (sample)\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)"
+    ]
+  },
+  {
+    "check": "[1440x900] panel alignment (<=1px)",
+    "result": "PASS",
+    "evidence": {
+      "chartTop_vs_snapshotTop": 0,
+      "signals_vs_integrity_top": 0,
+      "signals_vs_integrity_bottom": 0,
+      "leftColBottom_vs_rightColBottom": 0
+    }
+  },
+  {
+    "check": "[1440x900] chart scales, axes not cut",
+    "result": "FAIL",
+    "evidence": {
+      "svgBox": "328x340",
+      "scale": 0.373,
+      "drawnHeight": 127,
+      "letterboxPx": 213,
+      "axisLabels": 10,
+      "axisLabelsCut": []
+    }
+  },
+  {
+    "check": "[1440x900] console clean on load",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1280x720] no horizontal scrollbar",
+    "result": "PASS",
+    "evidence": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": false
+    }
+  },
+  {
+    "check": "[1280x720] sidebar 240px",
+    "result": "PASS",
+    "evidence": "240px"
+  },
+  {
+    "check": "[1280x720] main grid 1fr + 420px",
+    "result": "PASS",
+    "evidence": "556px 420px"
+  },
+  {
+    "check": "[1280x720] chart grid params column",
+    "result": "PASS",
+    "evidence": "278px 280px"
+  },
+  {
+    "check": "[1280x720] no overlapping panels",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1280x720] nothing escapes its panel",
+    "result": "FAIL",
+    "evidence": [
+      "XAUUSD · M5 Price Structure > div.flex.flex-col.justify-between \"Data Coverage100.0%00,000 / 00\"",
+      "XAUUSD · M5 Price Structure > div.flex-1.bg-surface-canvas.border \"Data Coverage100.0%00,000 / 00\"",
+      "XAUUSD · M5 Price Structure > div.flex.items-center.justify-between \"Data Coverage100.0%\"",
+      "XAUUSD · M5 Price Structure > span.font-mono.text-mono-md.tabular-nums \"100.0%\"",
+      "XAUUSD · M5 Price Structure > div.w-full.h-2.rounded-full \"\"",
+      "XAUUSD · M5 Price Structure > div.w-full.h-full.bg-status-positive \"\"",
+      "XAUUSD · M5 Price Structure > span.font-mono.text-mono-xs.tabular-nums \"00,000 / 00,000 M5 bars\"",
+      "XAUUSD · M5 Price Structure > div.flex-1.bg-surface-canvas.border \"SessionLondon / NYPrimary over\"",
+      "XAUUSD · M5 Price Structure > div.flex.items-center.justify-between \"SessionLondon / NY\"",
+      "XAUUSD · M5 Price Structure > span.px-sm.py-xs.rounded \"London / NY\"",
+      "XAUUSD · M5 Price Structure > div.w-full.h-2.rounded-full \"\"",
+      "XAUUSD · M5 Price Structure > span.font-mono.text-mono-xs.tabular-nums \"Primary overlap window\"",
+      "XAUUSD · M5 Price Structure > div.flex-1.bg-surface-canvas.border \"VolatilityModerateATR(14): 00.\"",
+      "XAUUSD · M5 Price Structure > div.flex.items-center.justify-between \"VolatilityModerate\"",
+      "XAUUSD · M5 Price Structure > span.px-sm.py-xs.rounded \"Moderate\"",
+      "XAUUSD · M5 Price Structure > div.w-full.h-2.rounded-full \"\"",
+      "XAUUSD · M5 Price Structure > span.font-mono.text-mono-xs.tabular-nums \"ATR(14): 00.00 pts (sample)\""
+    ]
+  },
+  {
+    "check": "[1280x720] no clipped text",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "[1280x720] no wrapped single-line labels",
+    "result": "FAIL",
+    "evidence": [
+      "\"Illustrative sample market feed · No order executi\" (35px / lh 17.5)",
+      "\"MT5 demo · connected\" (32px / lh 16)",
+      "\"SMA(20) Overlay\" (32px / lh 16)",
+      "\"Last update 00:00 UTC\" (32px / lh 16)",
+      "\"XAUUSD · M5 Price Structure\" (96px / lh 24)",
+      "\"SAMPLE DATA\" (34px / lh 16)",
+      "\"O: 0000.00 · H: 0000.00 · L: 0000.00 · C: 0000.00\" (64px / lh 16)",
+      "\"SMA (20)\" (32px / lh 16)",
+      "\"Recent Signals\" (48px / lh 24)",
+      "\"SAMPLE DATA\" (34px / lh 16)",
+      "\"↑ Bullish · SMA Crossover (sample)\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)",
+      "\"↓ Bearish · Mean Reversion Band\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)",
+      "\"↑ Bullish · SMA Crossover (sample)\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)",
+      "\"↓ Bearish · Session Breakout\" (32px / lh 16)",
+      "\"00:00 UTC\" (32px / lh 16)",
+      "\"Data source health\" (40px / lh 20)",
+      "\"MT5 Demo (Nominal)\" (32px / lh 16)",
+      "\"Candle completeness\" (40px / lh 20)",
+      "\"100.0% (00,000)\" (32px / lh 16)",
+      "\"Missing data status\" (40px / lh 20)",
+      "\"0 gaps detected\" (32px / lh 16)",
+      "\"Last successful update\" (40px / lh 20)",
+      "\"00:00 UTC\" (32px / lh 16)"
+    ]
+  },
+  {
+    "check": "[1280x720] panel alignment (<=1px)",
+    "result": "PASS",
+    "evidence": {
+      "chartTop_vs_snapshotTop": 0,
+      "signals_vs_integrity_top": 0,
+      "signals_vs_integrity_bottom": 0,
+      "leftColBottom_vs_rightColBottom": 0
+    }
+  },
+  {
+    "check": "[1280x720] chart scales, axes not cut",
+    "result": "FAIL",
+    "evidence": {
+      "svgBox": "244x340",
+      "scale": 0.277,
+      "drawnHeight": 94,
+      "letterboxPx": 246,
+      "axisLabels": 10,
+      "axisLabelsCut": []
+    }
+  },
+  {
+    "check": "[1280x720] console clean on load",
+    "result": "FAIL",
+    "evidence": [
+      "requestfailed: https://fonts.gstatic.com/s/materialsymbolsoutlined/v387/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2 net::ERR_QUIC_PROTOCOL_ERROR",
+      "error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR",
+      "requestfailed: https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYY.woff2 net::ERR_QUIC_PROTOCOL_ERROR",
+      "error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR"
+    ]
+  },
+  {
+    "check": "Timeframe tabs: click each, single selection, aria + style + title + snapshot sync",
+    "result": "FAIL",
+    "evidence": [
+      "M1: sel=1/M1 bg=rgb(214, 177, 94) title=\"XAUUSD · M1 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "M5: sel=1/M5 bg=rgb(214, 177, 94) title=\"XAUUSD · M5 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "M15: sel=1/M15 bg=rgb(214, 177, 94) title=\"XAUUSD · M15 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "M30: sel=1/M30 bg=rgb(214, 177, 94) title=\"XAUUSD · M30 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "H1: sel=1/H1 bg=rgb(214, 177, 94) title=\"XAUUSD · H1 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "H4: sel=1/H4 bg=rgb(214, 177, 94) title=\"XAUUSD · H4 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null",
+      "D1: sel=1/D1 bg=rgb(214, 177, 94) title=\"XAUUSD · D1 Price Structure\" svg=\"Illustrative XAUUSD M5 Candlestick Chart\" snap=undefined panel=null"
+    ]
+  },
+  {
+    "check": "Timeframe tabs: keyboard (Arrow/Home/End, wraps)",
+    "result": "FAIL",
+    "evidence": {
+      "got": [
+        "H1:true",
+        "H1:true",
+        "H1:true",
+        "H1:true",
+        "H1:true",
+        "H1:true"
+      ],
+      "expected": [
+        "H4:true",
+        "D1:true",
+        "H4:true",
+        "M1:true",
+        "D1:true",
+        "M1:true"
+      ]
+    }
+  },
+  {
+    "check": "Sidebar: click each, single gold pill + aria-current",
+    "result": "PASS",
+    "evidence": [
+      "dashboardOverview: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "candlestick_chartMarket Data: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "account_treeStrategies: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "receipt_longSignal History: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "historyBacktesting: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "databaseData Sources: cur=1 bg=rgb(214, 177, 94) hash=(none)",
+      "settingsSettings: cur=1 bg=rgb(214, 177, 94) hash=(none)"
+    ]
+  },
+  {
+    "check": "SMA button toggles overlay (aria-pressed)",
+    "result": "FAIL",
+    "evidence": {
+      "before": {
+        "line": true
+      },
+      "after": {
+        "line": true
+      }
+    }
+  },
+  {
+    "check": "Re-renders: timeframe click renders only affected components",
+    "result": "PASS",
+    "evidence": [
+      "ChartPanel",
+      "Icon",
+      "CandlestickChart"
+    ]
+  },
+  {
+    "check": "Re-renders: sidebar click renders only Overview + Sidebar",
+    "result": "FAIL",
+    "evidence": [
+      "Overview",
+      "Sidebar",
+      "Icon",
+      "Header",
+      "StatusBanner",
+      "ChartPanel",
+      "CandlestickChart",
+      "SignalsPanel",
+      "PanelHeader",
+      "SampleBadge",
+      "DataIntegrityPanel",
+      "MarketSnapshot",
+      "StrategyMonitor"
+    ]
+  },
+  {
+    "check": "Keyboard: all interactive elements reachable by Tab",
+    "result": "FAIL",
+    "evidence": [
+      "button:Account menu",
+      "tab:M5",
+      "button:SMA",
+      "button:Chart display settings",
+      "button:Filter signals",
+      "button:Refresh feed status",
+      "button:Open Strategies"
+    ]
+  },
+  {
+    "check": "Keyboard: visible focus indicator on every stop",
+    "result": "FAIL",
+    "evidence": [
+      "Account menu (auto 1px rgb(16, 16, 16))",
+      "M5 (auto 1px rgb(16, 16, 16))",
+      "SMA (auto 1px rgb(16, 16, 16))",
+      "Chart display settings (auto 1px rgb(16, 16, 16))",
+      "Filter signals (auto 1px rgb(16, 16, 16))",
+      "Refresh feed status (auto 1px rgb(16, 16, 16))",
+      "Open Strategies (auto 1px rgb(16, 16, 16))"
+    ]
+  },
+  {
+    "check": "A11y: every control has an accessible name; icon-only buttons use aria-label",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "Console clean during interaction",
+    "result": "PASS",
+    "evidence": []
+  },
+  {
+    "check": "Data-driven: editing overviewData.js updates the UI (HMR) and reverts",
+    "result": "PASS",
+    "evidence": {
+      "seen": true,
+      "restored": true,
+      "edited": "HEADER_METRICS['Latest Price'].value -> 9999.99"
+    }
+  },
+  {
+    "check": "Console: zero errors/warnings across all runs",
+    "result": "FAIL",
+    "evidence": [
+      "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "requestfailed: https://fonts.gstatic.com/s/materialsymbolsoutlined/v387/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2 net::ERR_QUIC_PROTOCOL_ERROR",
+      "error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR",
+      "requestfailed: https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYY.woff2 net::ERR_QUIC_PROTOCOL_ERROR",
+      "error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR"
+    ]
+  }
+]
