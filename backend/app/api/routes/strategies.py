@@ -27,6 +27,11 @@ from app.domains.strategy.services import (
 from app.infrastructure.database.session import get_db
 from app.domains.strategy.services.signal_evaluator import StrategyEvaluationError
 from app.domains.strategy.services.s3e_live_evaluator import evaluate_s3e_live
+from app.domains.strategy.services.paper_trading import (
+    close_open_paper_trade,
+    get_paper_portfolio,
+    step_paper_engine,
+)
 
 
 router = APIRouter(dependencies=[Depends(get_current_admin)],
@@ -57,6 +62,60 @@ async def get_s3e_live_evaluation_endpoint(
     session: AsyncSession = Depends(get_db),
 ):
     return await evaluate_s3e_live(session, instrument="XAUUSD", source=source)
+
+
+@router.get("/paper/portfolio")
+async def get_paper_portfolio_endpoint(
+    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
+    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
+    session: AsyncSession = Depends(get_db),
+):
+    return await get_paper_portfolio(session, starting_capital=starting_capital, risk_pct=risk_pct)
+
+
+@router.post("/paper/step")
+async def step_paper_engine_endpoint(
+    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
+    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
+    session: AsyncSession = Depends(get_db),
+):
+    async with session.begin():
+        return await step_paper_engine(
+            session,
+            starting_capital=starting_capital,
+            risk_pct=risk_pct,
+            allow_manual_entry=False,
+        )
+
+
+@router.post("/paper/simulate-open")
+async def simulate_open_paper_trade_endpoint(
+    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
+    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
+    session: AsyncSession = Depends(get_db),
+):
+    async with session.begin():
+        return await step_paper_engine(
+            session,
+            starting_capital=starting_capital,
+            risk_pct=risk_pct,
+            allow_manual_entry=True,
+        )
+
+
+@router.post("/paper/close")
+async def close_paper_trade_endpoint(
+    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
+    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
+    session: AsyncSession = Depends(get_db),
+):
+    async with session.begin():
+        return await close_open_paper_trade(
+            session,
+            starting_capital=starting_capital,
+            risk_pct=risk_pct,
+            reason="manual_close",
+        )
 
 
 @router.post(

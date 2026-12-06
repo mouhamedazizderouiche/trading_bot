@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import PaperTradingPanel from "./PaperTradingPanel";
 import S3EStrategyPanel from "./S3EStrategyPanel";
 
 type StrategyStatus = "draft" | "active" | "paused" | "archived";
@@ -429,6 +430,7 @@ export default function StrategyWorkspace({
   return (
     <>
       <S3EStrategyPanel authenticatedFetch={authenticatedFetch} />
+      <PaperTradingPanel authenticatedFetch={authenticatedFetch} />
       <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
       <div className="strategy-workspace-heading">
         <div>
