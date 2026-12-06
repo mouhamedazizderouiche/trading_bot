@@ -24,6 +24,9 @@ class SessionStartRequest(BaseModel):
     risk_profile: str = Field(default="Balanced")
     budget_usd: float = Field(default=10000.0, ge=500.0, le=10_000_000.0)
     duration_minutes: int = Field(default=60, ge=1, le=1440)
+    risk_per_trade_pct: float | None = Field(default=None, ge=0.1, le=5.0)
+    max_session_loss_pct: float | None = Field(default=None, ge=0.5, le=20.0)
+    execution_mode: str = Field(default="LIVE_MT5")
     consent_acknowledged: bool = Field(default=True)
 
 
@@ -44,6 +47,9 @@ async def start_session_endpoint(
                 risk_profile=payload.risk_profile,
                 budget_usd=payload.budget_usd,
                 duration_minutes=payload.duration_minutes,
+                risk_per_trade_pct=payload.risk_per_trade_pct,
+                max_session_loss_pct=payload.max_session_loss_pct,
+                execution_mode=payload.execution_mode,
                 consent_acknowledged=payload.consent_acknowledged,
             )
     except SessionEngineError as exc:

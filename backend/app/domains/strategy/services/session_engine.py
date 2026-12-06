@@ -19,6 +19,8 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domains.market_data.models.candle_record import MarketCandleRecord
+from app.domains.strategy.models.paper_trade import PaperTradeRecord
 from app.domains.strategy.models.trading_session import (
     BotExecutionTraceRecord,
     TradingSessionRecord,
@@ -121,15 +123,22 @@ async def start_trading_session(
     risk_profile: str = "Balanced",
     budget_usd: float = 10000.0,
     duration_minutes: int = 60,
+    risk_per_trade_pct: float | None = None,
+    max_session_loss_pct: float | None = None,
+    execution_mode: str = "LIVE_MT5",
     consent_acknowledged: bool = True,
 ) -> dict[str, Any]:
     """Validate and start a new autonomous DEMO trading session (Baseline v1.1)."""
     if not consent_acknowledged:
         raise SessionEngineError("Demo simulation consent acknowledgement is required to start a session.")
-    if risk_profile not in RISK_PROFILES:
-        raise SessionEngineError(f"Unsupported risk_profile '{risk_profile}'. Choose Conservative, Balanced, or Aggressive.")
+    if risk_profile != "Custom" and risk_profile not in RISK_PROFILES:
+        raise SessionEngineError(
+            f"Unsupported risk_profile '{risk_profile}'. Choose Conservative, Balanced, Aggressive, or Custom."
+        )
     if duration_minutes < 1 or duration_minutes > 1440:
         raise SessionEngineError("duration_minutes must be between 1 and 1440.")
+    if execution_mode not in ("LIVE_MT5", "REPLAY_DEMO"):
+        raise SessionEngineError("execution_mode must be LIVE_MT5 or REPLAY_DEMO.")
 
     existing = await _get_active_session(session)
     if existing is not None:
@@ -137,32 +146,40 @@ async def start_trading_session(
             f"Session #{existing.id} is already {existing.state}. Stop it before starting a new session."
         )
 
-    prof = RISK_PROFILES[risk_profile]
+    prof = RISK_PROFILES.get(risk_profile, RISK_PROFILES["Balanced"])
+    eff_risk_pct = float(risk_per_trade_pct) if risk_per_trade_pct is not None else prof["risk_per_trade_pct"]
+    eff_max_loss_pct = (
+        float(max_session_loss_pct) if max_session_loss_pct is not None else prof["max_session_loss_pct"]
+    )
+    eff_risk_pct = max(0.1, min(5.0, eff_risk_pct))
+    eff_max_loss_pct = max(0.5, min(20.0, eff_max_loss_pct))
+
     now = datetime.now(timezone.utc)
     end_dt = now + timedelta(minutes=duration_minutes)
 
     snapshot = {
-        "mode": "MODE_2_PLATFORM",
+        "mode": execution_mode,
         "strategy_id": "s3_e_long_only_h4_ai_metalabel",
         "instrument": "XAUUSD",
         "risk_profile": risk_profile,
         "budget_usd": round(budget_usd, 2),
-        "risk_per_trade_pct": prof["risk_per_trade_pct"],
-        "max_session_loss_pct": prof["max_session_loss_pct"],
+        "risk_per_trade_pct": round(eff_risk_pct, 3),
+        "max_session_loss_pct": round(eff_max_loss_pct, 3),
         "end_policy": "CLOSE_ALL",
         "duration_minutes": duration_minutes,
         "demo_scope_only": True,
         "consent_acknowledged": True,
+        "replay_cursor": 30,
     }
 
     rec = TradingSessionRecord(
         strategy_id="s3_e_long_only_h4_ai_metalabel",
         instrument="XAUUSD",
-        mode="MODE_2_PLATFORM",
+        mode=execution_mode,
         risk_profile=risk_profile,
         budget_usd=Decimal(f"{budget_usd:.2f}"),
-        risk_per_trade_pct=Decimal(f"{prof['risk_per_trade_pct']:.3f}"),
-        max_session_loss_pct=Decimal(f"{prof['max_session_loss_pct']:.3f}"),
+        risk_per_trade_pct=Decimal(f"{eff_risk_pct:.3f}"),
+        max_session_loss_pct=Decimal(f"{eff_max_loss_pct:.3f}"),
         end_policy="CLOSE_ALL",
         state="RUNNING",
         kill_flag=False,
@@ -180,13 +197,13 @@ async def start_trading_session(
         stage="SESSION_LIFECYCLE",
         decision="STARTED",
         summary=(
-            f"Started Autonomous Demo Session #{rec.id} ({risk_profile} · ${budget_usd:,.0f} · "
-            f"{duration_minutes}m · End Policy: CLOSE_ALL)."
+            f"Started Autonomous {execution_mode} Session #{rec.id} ({risk_profile} · ${budget_usd:,.0f} · "
+            f"Risk {eff_risk_pct:.2f}% · Max Loss {eff_max_loss_pct:.1f}% · {duration_minutes}m)."
         ),
         payload=snapshot,
     )
 
-    # Immediately execute first evaluation tick so Inspector shows live pipeline right away
+    # Immediately execute first evaluation tick so Live Studio shows real action right away
     await tick_active_session(session)
     return await get_live_inspector_state(session)
 
@@ -242,6 +259,205 @@ async def stop_trading_session(
     return await get_live_inspector_state(session)
 
 
+async def _load_mt5_replay_candles(session: AsyncSession, limit: int = 250) -> list[dict[str, Any]]:
+    """Load real stored MT5 15m XAUUSD candles in chronological order for live studio & replay."""
+    stmt = (
+        select(MarketCandleRecord)
+        .where(
+            MarketCandleRecord.instrument == "XAUUSD",
+            MarketCandleRecord.timeframe == "15m",
+            MarketCandleRecord.source == "mt5",
+            MarketCandleRecord.is_complete.is_(True),
+        )
+        .order_by(desc(MarketCandleRecord.timestamp))
+        .limit(limit)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    rows.reverse()
+    return [
+        {
+            "id": r.id,
+            "timestamp": r.timestamp.isoformat(),
+            "open": float(r.open),
+            "high": float(r.high),
+            "low": float(r.low),
+            "close": float(r.close),
+            "volume": float(r.volume),
+        }
+        for r in rows
+    ]
+
+
+async def _tick_replay_demo_session(
+    session: AsyncSession,
+    rec: TradingSessionRecord,
+    budget: float,
+    risk_pct: float,
+    max_loss_usd: float,
+) -> dict[str, Any]:
+    """Advance 1 real MT5 candle in REPLAY_DEMO mode and autonomously OPEN / HOLD / TRAIL / CLOSE."""
+    candles = await _load_mt5_replay_candles(session, limit=250)
+    if len(candles) < 35:
+        return {"session_id": rec.id, "action": "NO_DATA"}
+
+    snap = dict(rec.config_snapshot or {})
+    cursor = int(snap.get("replay_cursor", 30))
+    if cursor >= len(candles):
+        cursor = 30
+    window = candles[: cursor + 1]
+    cur = window[-1]
+    prior10 = window[-11:-1]
+    don10_high = max(c["high"] for c in prior10)
+    closes = [c["close"] for c in window]
+    ema20 = sum(closes[-20:]) / min(20, len(closes))
+    trs = [
+        max(
+            window[i]["high"] - window[i]["low"],
+            abs(window[i]["high"] - window[i - 1]["close"]),
+            abs(window[i]["low"] - window[i - 1]["close"]),
+        )
+        for i in range(max(1, len(window) - 14), len(window))
+    ]
+    atr14 = max(sum(trs) / max(len(trs), 1), 1.5)
+    # Wilder-approx RSI(14)
+    diffs = [closes[i] - closes[i - 1] for i in range(max(1, len(closes) - 14), len(closes))]
+    avg_g = sum(max(d, 0.0) for d in diffs) / max(len(diffs), 1)
+    avg_l = sum(max(-d, 0.0) for d in diffs) / max(len(diffs), 1)
+    rsi14 = 100.0 if avg_l == 0 else (100.0 - 100.0 / (1.0 + avg_g / avg_l))
+
+    trend_bull = cur["close"] > ema20
+    brk_str = (cur["close"] - don10_high) / atr14
+    z = -0.20 + 0.35 * max(-2.0, min(3.0, brk_str)) + 0.25 * (1.0 if trend_bull else -1.0) + 0.15 * ((rsi14 - 50.0) / 50.0)
+    ai_prob = round(1.0 / (1.0 + (2.718281828 ** (-max(-10.0, min(10.0, z))))), 4)
+    ai_approved = ai_prob >= 0.402
+
+    mark_bid = cur["close"]
+    mark_ask = round(mark_bid + 0.30, 2)
+    now = datetime.now(timezone.utc)
+
+    open_pos = (
+        (await session.execute(select(PaperTradeRecord).where(PaperTradeRecord.status == "OPEN").limit(1)))
+        .scalars()
+        .first()
+    )
+
+    action = "HOLD"
+    cursor_target = "BTN_HOLD"
+    detail = f"Scanning real MT5 bar {cur['timestamp'][5:16]} (${mark_bid:.2f}) — waiting for breakout above ${don10_high:.2f}."
+
+    if open_pos is not None:
+        entry = float(open_pos.entry_price)
+        trail = float(open_pos.trailing_stop)
+        risk_pts = max(float(open_pos.initial_risk_pts), 0.5)
+        lots = float(open_pos.lots)
+        tp_level = round(entry + 2.0 * risk_pts, 2)
+
+        if cur["low"] <= trail:
+            exit_px = min(cur["open"], trail) if cur["open"] <= trail else trail
+            diff = exit_px - entry
+            realized_r = diff / risk_pts
+            realized_pnl = diff * lots * 100.0
+            open_pos.status = "CLOSED"
+            open_pos.exit_price = Decimal(f"{exit_px:.5f}")
+            open_pos.exit_time = now
+            open_pos.exit_reason = "replay_trailing_stop"
+            open_pos.realized_pnl_usd = Decimal(f"{realized_pnl:.2f}")
+            open_pos.realized_r = Decimal(f"{realized_r:.4f}")
+            action = "CLOSED"
+            cursor_target = "BTN_CLOSE"
+            detail = f"AI auto-closed BUY at trailing stop ${exit_px:.2f} ({realized_r:+.2f}R / ${realized_pnl:+.2f})."
+        elif cur["high"] >= tp_level:
+            diff = tp_level - entry
+            realized_r = diff / risk_pts
+            realized_pnl = diff * lots * 100.0
+            open_pos.status = "CLOSED"
+            open_pos.exit_price = Decimal(f"{tp_level:.5f}")
+            open_pos.exit_time = now
+            open_pos.exit_reason = "replay_take_profit_2R"
+            open_pos.realized_pnl_usd = Decimal(f"{realized_pnl:.2f}")
+            open_pos.realized_r = Decimal(f"{realized_r:.4f}")
+            action = "CLOSED"
+            cursor_target = "BTN_CLOSE"
+            detail = f"AI hit +2.0R Take-Profit at ${tp_level:.2f} (+${realized_pnl:.2f} realized profit!)."
+        else:
+            new_trail = round(cur["close"] - 1.5 * atr14, 2)
+            unr_pnl = (mark_bid - entry) * lots * 100.0
+            if new_trail > trail:
+                open_pos.trailing_stop = Decimal(f"{new_trail:.5f}")
+                action = "TRAIL_UPDATED"
+                cursor_target = "BTN_TRAIL"
+                detail = f"AI tightened Chandelier SL to ${new_trail:.2f} (Live P&L: {unr_pnl:+.2f} USD)."
+            else:
+                action = "HOLD"
+                cursor_target = "BTN_HOLD"
+                detail = f"AI holding BUY {lots:.2f} lots @ ${entry:.2f} (Mark ${mark_bid:.2f} · P&L {unr_pnl:+.2f} USD · SL ${trail:.2f})."
+    elif not rec.kill_flag and trend_bull and cur["close"] > don10_high and ai_approved:
+        risk_pts = round(max(1.8 * atr14, 2.5), 2)
+        risk_usd = max(10.0, budget * (risk_pct / 100.0))
+        lots = max(0.01, round(risk_usd / (risk_pts * 100.0), 2))
+        sl = round(mark_ask - risk_pts, 2)
+        tp = round(mark_ask + 2.0 * risk_pts, 2)
+        new_trade = PaperTradeRecord(
+            strategy_id="s3_e_replay_demo",
+            instrument="XAUUSD",
+            side="BUY",
+            status="OPEN",
+            entry_price=Decimal(f"{mark_ask:.5f}"),
+            stop_loss=Decimal(f"{sl:.5f}"),
+            trailing_stop=Decimal(f"{sl:.5f}"),
+            initial_risk_pts=Decimal(f"{risk_pts:.5f}"),
+            lots=Decimal(f"{lots:.4f}"),
+            risk_usd=Decimal(f"{risk_usd:.2f}"),
+            ai_win_prob=Decimal(f"{ai_prob:.4f}"),
+            entry_time=now,
+            notes=f"Auto AI Replay BUY on MT5 bar {cur['timestamp']} (TP ${tp:.2f})",
+        )
+        session.add(new_trade)
+        action = "OPENED"
+        cursor_target = "BTN_BUY"
+        detail = f"AI auto-opened BUY {lots:.2f} lots @ ${mark_ask:.2f} · SL ${sl:.2f} · TP ${tp:.2f} (AI P(win) {ai_prob*100:.1f}%)."
+
+    # Advance replay cursor & persist snapshot
+    snap["replay_cursor"] = cursor + 1 if (cursor + 1) < len(candles) else 30
+    snap["replay_mark_bid"] = mark_bid
+    snap["replay_mark_ask"] = mark_ask
+    snap["replay_bar_ts"] = cur["timestamp"]
+    snap["replay_don_high"] = round(don10_high, 2)
+    snap["replay_ema20"] = round(ema20, 2)
+    snap["replay_rsi14"] = round(rsi14, 1)
+    snap["replay_atr14"] = round(atr14, 2)
+    snap["replay_ai_prob"] = ai_prob
+    snap["last_cursor_target"] = cursor_target
+    snap["last_action"] = action
+    snap["last_detail"] = detail
+    rec.config_snapshot = snap
+    await session.flush()
+
+    stage = "EXECUTION" if action in ("OPENED", "CLOSED", "TRAIL_UPDATED") else "MARKET_SCAN"
+    await _append_trace(
+        session,
+        session_id=rec.id,
+        stage=stage,
+        decision=action,
+        summary=detail,
+        payload={
+            "mode": "REPLAY_DEMO",
+            "cursor_target": cursor_target,
+            "bar_index": cursor,
+            "bar_timestamp": cur["timestamp"],
+            "price": mark_bid,
+            "donchian_high": round(don10_high, 2),
+            "ema20": round(ema20, 2),
+            "rsi14": round(rsi14, 1),
+            "atr14": round(atr14, 2),
+            "ai_prob": ai_prob,
+            "action": action,
+            "detail": detail,
+        },
+    )
+    return {"session_id": rec.id, "action": action, "cursor_target": cursor_target}
+
+
 async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
     """Run one autonomous 6-stage evaluation tick on the currently RUNNING session."""
     rec = await _get_active_session(session)
@@ -272,6 +488,10 @@ async def tick_active_session(session: AsyncSession) -> dict[str, Any] | None:
             payload={"end_reason": "SCHEDULE_END", "close_result": close_res["detail"]},
         )
         return {"session_id": rec.id, "action": "AUTO_COMPLETED"}
+
+    # 1b) If REPLAY_DEMO mode, step 1 real MT5 historical candle bar
+    if rec.mode == "REPLAY_DEMO":
+        return await _tick_replay_demo_session(session, rec, budget, risk_pct, max_loss_usd)
 
     # 2) Run S3-E Market Scan + AI Meta-Labeler + Portfolio check
     s3e = await evaluate_s3e_live(session, instrument=rec.instrument, source="mt5")
@@ -443,12 +663,45 @@ async def get_live_inspector_state(session: AsyncSession) -> dict[str, Any]:
         },
     ]
 
+    all_candles = await _load_mt5_replay_candles(session, limit=250)
+    is_replay = active is not None and active.mode == "REPLAY_DEMO"
+    snap = dict((active.config_snapshot if active else (latest.config_snapshot if latest else {})) or {})
+    if is_replay and all_candles:
+        cur_idx = min(len(all_candles), max(30, int(snap.get("replay_cursor", 30))))
+        chart_candles = all_candles[max(0, cur_idx - 42) : cur_idx]
+        # Override unrealized P&L & equity against current replay bar mark price so balance ticks live!
+        replay_bid = float(snap.get("replay_mark_bid", chart_candles[-1]["close"]))
+        portfolio["mark_bid"] = replay_bid
+        portfolio["mark_ask"] = round(replay_bid + 0.30, 2)
+        unr_total = 0.0
+        for op in portfolio["open_positions"]:
+            diff = replay_bid - float(op["entry_price"])
+            op["unrealized_r"] = round(diff / max(float(op["initial_risk_pts"]), 0.01), 4)
+            op["unrealized_pnl_usd"] = round(diff * float(op["lots"]) * 100.0, 2)
+            unr_total += op["unrealized_pnl_usd"]
+        portfolio["unrealized_pnl_usd"] = round(unr_total, 2)
+        portfolio["equity_usd"] = round(budget + float(portfolio["realized_pnl_usd"]) + unr_total, 2)
+    else:
+        chart_candles = all_candles[-42:]
+
     return {
         "active_session": _serialize_session(active) if active else None,
         "latest_session": _serialize_session(latest) if latest else None,
         "pipeline_stages": pipeline_stages,
         "s3e_live": s3e,
         "portfolio": portfolio,
+        "chart_candles": chart_candles,
+        "studio_cursor": {
+            "target": snap.get("last_cursor_target", "BTN_HOLD"),
+            "action": snap.get("last_action", "HOLD"),
+            "detail": snap.get("last_detail", s3e.get("reason", "Monitoring XAUUSD live feed...")),
+            "mode": active.mode if active else "LIVE_MT5",
+            "don_high": snap.get("replay_don_high") if is_replay else metrics.get("h4_donchian20_high"),
+            "ema20": snap.get("replay_ema20") if is_replay else metrics.get("d1_ema20"),
+            "rsi14": snap.get("replay_rsi14") if is_replay else metrics.get("h4_rsi14"),
+            "atr14": snap.get("replay_atr14") if is_replay else metrics.get("h4_atr14"),
+            "ai_prob": snap.get("replay_ai_prob") if is_replay else s3e.get("ai_win_probability"),
+        },
         "traces": [_serialize_trace(t) for t in traces],
         "risk_profiles": RISK_PROFILES,
     }

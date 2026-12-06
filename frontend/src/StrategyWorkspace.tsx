@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import BotSessionInspector from "./BotSessionInspector";
+import AiBotLiveStudio from "./AiBotLiveStudio";
 import PaperTradingPanel from "./PaperTradingPanel";
 import S3EStrategyPanel from "./S3EStrategyPanel";
 
@@ -430,7 +430,7 @@ export default function StrategyWorkspace({
 
   return (
     <>
-      <BotSessionInspector authenticatedFetch={authenticatedFetch} />
+      <AiBotLiveStudio authenticatedFetch={authenticatedFetch} />
       <S3EStrategyPanel authenticatedFetch={authenticatedFetch} />
       <PaperTradingPanel authenticatedFetch={authenticatedFetch} />
       <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
