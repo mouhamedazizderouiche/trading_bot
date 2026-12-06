@@ -13,6 +13,7 @@ import {
   TIMEFRAME_SPECS,
   aggregateCandles,
   analyzeDataIntegrity,
+  analyzeMarket,
   buildCandlesCsv,
   computeBollinger,
   computeEMA,
@@ -25,6 +26,14 @@ import {
   type SessionFilter,
   type StoredCandle,
 } from "./marketDataAnalytics";
+import {
+  playAnalysisChime,
+  playLevelPlotPing,
+  playPriceTick,
+  playUiClick,
+  readSoundEnabled,
+  writeSoundEnabled,
+} from "./soundEffects";
 
 type MarketQuote = {
   id: number;
@@ -171,6 +180,25 @@ export default function MarketDataTerminal({
   const mainSeriesRef = useRef<ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => readSoundEnabled());
+  const [showAnalysisPanel, setShowAnalysisPanel] = useState(true);
+  const [isScanning, setIsScanning] = useState(false);
+  const [priceFlash, setPriceFlash] = useState<"up" | "down" | null>(null);
+  const prevBidRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const bidNum = quote ? Number(quote.bid) : NaN;
+    if (!Number.isFinite(bidNum)) return;
+    if (prevBidRef.current !== null && prevBidRef.current !== bidNum) {
+      const dir = bidNum > prevBidRef.current ? "up" : "down";
+      setPriceFlash(dir);
+      playPriceTick(soundEnabled, dir);
+      const t = window.setTimeout(() => setPriceFlash(null), 650);
+      prevBidRef.current = bidNum;
+      return () => window.clearTimeout(t);
+    }
+    prevBidRef.current = bidNum;
+  }, [quote, soundEnabled]);
 
   const activeSpec = useMemo(
     () => TIMEFRAME_SPECS.find((t) => t.id === timeframeId) ?? TIMEFRAME_SPECS[5],
@@ -628,7 +656,44 @@ export default function MarketDataTerminal({
     [visibleCandles, activeSpec.intervalSeconds],
   );
   const stats = useMemo(() => computeMarketStats(visibleCandles), [visibleCandles]);
+  const analysis = useMemo(() => analyzeMarket(visibleCandles), [visibleCandles]);
   const activeSourceMeta = sources.find((s) => s.source === selectedSource);
+
+  const isWeekendClosed = useMemo(() => {
+    const now = new Date();
+    const day = now.getUTCDay();
+    const hour = now.getUTCHours();
+    return day === 6 || (day === 5 && hour >= 21) || (day === 0 && hour < 22);
+  }, []);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    writeSoundEnabled(next);
+    if (next) playUiClick(true);
+  };
+
+  const handleRunAnalysis = () => {
+    setShowAnalysisPanel(true);
+    setIsScanning(true);
+    playAnalysisChime(soundEnabled);
+    window.setTimeout(() => setIsScanning(false), 550);
+  };
+
+  const handlePlotSupportResistance = () => {
+    if (!analysis) return;
+    const cleaned = drawings.filter(
+      (d) => !["Auto R1", "Auto Pivot", "Auto S1"].includes(d.label),
+    );
+    const next: HorizontalDrawing[] = [
+      ...cleaned,
+      { id: `sr-r1-${Date.now()}`, price: Number(analysis.resistance1.toFixed(2)), label: "Auto R1", color: "#D86C6C" },
+      { id: `sr-pv-${Date.now()}`, price: Number(analysis.pivot.toFixed(2)), label: "Auto Pivot", color: "#D6B15E" },
+      { id: `sr-s1-${Date.now()}`, price: Number(analysis.support1.toFixed(2)), label: "Auto S1", color: "#3FB984" },
+    ];
+    persistDrawings(next);
+    playLevelPlotPing(soundEnabled);
+  };
 
   const displayCandle = hoveredCandle ?? visibleCandles[visibleCandles.length - 1] ?? null;
   const spread =
@@ -651,7 +716,7 @@ export default function MarketDataTerminal({
   return (
     <div ref={terminalRef} className="mdt-root">
       {/* A. MARKET HEADER BAR */}
-      <section className="ov-panel mdt-header-bar" aria-label="XAUUSD live market bar">
+      <section className="ov-panel mdt-header-bar mdt-glass-header" aria-label="XAUUSD live market bar">
         <div className="mdt-header-left">
           <div className="ov-title-row">
             <span className="mdt-symbol">XAUUSD</span>
@@ -659,12 +724,22 @@ export default function MarketDataTerminal({
               {activeSpec.label} · {activeSpec.kind === "native" ? "Native" : `Aggregated (${activeSpec.nativeValue})`}
             </span>
             <span className={`ov-badge-muted ${quoteAge?.fresh ? "ov-text-positive" : "ov-text-warning"}`}>
-              {quoteAge ? (quoteAge.fresh ? `LIVE MT5 · ${quoteAge.label}` : `DELAYED/STALE · ${quoteAge.label}`) : "HISTORICAL ONLY"}
+              {quoteAge?.fresh
+                ? `LIVE MT5 · ${quoteAge.label}`
+                : isWeekendClosed
+                  ? "MARKET CLOSED · WEEKEND"
+                  : quoteAge
+                    ? `MT5 · ${quoteAge.label}`
+                    : "MT5 FEED"}
             </span>
           </div>
           <div className="mdt-quote-strip">
-            <span>BID <strong className="ov-text-primary">{fmtPrice(quote?.bid)}</strong></span>
-            <span>ASK <strong className="ov-text-primary">{fmtPrice(quote?.ask)}</strong></span>
+            <span className={priceFlash === "up" ? "mdt-flash-up" : priceFlash === "down" ? "mdt-flash-down" : ""}>
+              BID <strong className="ov-text-primary">{fmtPrice(quote?.bid)}</strong>
+            </span>
+            <span className={priceFlash === "up" ? "mdt-flash-up" : priceFlash === "down" ? "mdt-flash-down" : ""}>
+              ASK <strong className="ov-text-primary">{fmtPrice(quote?.ask)}</strong>
+            </span>
             <span>SPREAD <strong className="ov-text-gold">{spread !== null ? `${spread.toFixed(2)} pts` : "—"}</strong></span>
             <span>
               PERIOD{" "}
@@ -676,12 +751,39 @@ export default function MarketDataTerminal({
         </div>
 
         <div className="mdt-header-right">
+          <button
+            type="button"
+            className={`mdt-analyze-btn ${isScanning ? "is-scanning" : ""}`}
+            onClick={handleRunAnalysis}
+            disabled={visibleCandles.length < 5}
+            title="Run real-time technical market analysis on loaded XAUUSD candles"
+          >
+            <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">auto_awesome</span>
+            <span>{isScanning ? "Analyzing..." : "Analyze Market"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mdt-sfx-btn ${soundEnabled ? "is-on" : ""}`}
+            onClick={handleToggleSound}
+            aria-pressed={soundEnabled}
+            title={soundEnabled ? "Disable terminal sound effects" : "Enable terminal sound effects"}
+          >
+            <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">
+              {soundEnabled ? "volume_up" : "volume_off"}
+            </span>
+            <span>SFX {soundEnabled ? "ON" : "OFF"}</span>
+          </button>
+
           <label className="mdt-inline-field">
             <span className="ov-label-sm">SOURCE</span>
             <select
               className="mdt-select"
               value={selectedSource}
-              onChange={(e) => setSelectedSource(e.target.value)}
+              onChange={(e) => {
+                playUiClick(soundEnabled);
+                setSelectedSource(e.target.value);
+              }}
               disabled={sources.length === 0}
             >
               {sources.length === 0 && <option value="">No source</option>}
@@ -696,7 +798,10 @@ export default function MarketDataTerminal({
           <button
             type="button"
             className="ov-sma-btn active"
-            onClick={handleExportCsv}
+            onClick={() => {
+              playUiClick(soundEnabled);
+              handleExportCsv();
+            }}
             disabled={visibleCandles.length === 0}
           >
             <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">download</span>
@@ -707,7 +812,10 @@ export default function MarketDataTerminal({
             type="button"
             className="ov-icon-btn"
             aria-label="Reload candles"
-            onClick={() => setReloadNonce((n) => n + 1)}
+            onClick={() => {
+              playUiClick(soundEnabled);
+              setReloadNonce((n) => n + 1);
+            }}
             disabled={loading}
           >
             <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">refresh</span>
@@ -728,7 +836,10 @@ export default function MarketDataTerminal({
                 aria-selected={tf.id === timeframeId}
                 className={`ov-tf-btn ${tf.id === timeframeId ? "active" : ""}`}
                 title={`${tf.label} (${tf.kind})`}
-                onClick={() => setTimeframeId(tf.id)}
+                onClick={() => {
+                  playUiClick(soundEnabled);
+                  setTimeframeId(tf.id);
+                }}
               >
                 {tf.label}
               </button>
@@ -741,7 +852,10 @@ export default function MarketDataTerminal({
                 key={ct}
                 type="button"
                 className={`ov-tf-btn ${chartType === ct ? "active" : ""}`}
-                onClick={() => setChartType(ct)}
+                onClick={() => {
+                  playUiClick(soundEnabled);
+                  setChartType(ct);
+                }}
               >
                 {ct === "candlestick" ? "Candles" : ct === "bar" ? "OHLC" : ct === "line" ? "Line" : "Area"}
               </button>
@@ -1063,14 +1177,178 @@ export default function MarketDataTerminal({
         {loading && <p className="ov-chart-message" role="status">Loading stored historical candles...</p>}
         {!loading && error && <p className="ov-chart-message ov-text-negative" role="status">{error}</p>}
         {!loading && !error && visibleCandles.length === 0 && (
-          <p className="ov-chart-message">
-            No completed candles match the selected timeframe, source, or date/session filter.
-          </p>
+          <div className="mdt-empty-state">
+            <p className="ov-chart-message">
+              No completed candles match the selected timeframe, source, or date/session filter.
+              {isWeekendClosed ? " (Gold market is closed on weekends — switch to Latest 300 bars or Last 7 days.)" : ""}
+            </p>
+            <div className="mdt-empty-actions">
+              <button
+                type="button"
+                className="mdt-analyze-btn"
+                onClick={() => {
+                  playUiClick(soundEnabled);
+                  setRangePreset("latest");
+                  setSessionFilter("all");
+                }}
+              >
+                Load Latest 300 Bars
+              </button>
+              <button
+                type="button"
+                className="ov-tf-btn"
+                onClick={() => {
+                  playUiClick(soundEnabled);
+                  setRangePreset("7d");
+                  setSessionFilter("all");
+                }}
+              >
+                Last 7 Days
+              </button>
+            </div>
+          </div>
         )}
         {!loading && !error && visibleCandles.length > 0 && (
           <div ref={chartContainerRef} className="mdt-chart-canvas" />
         )}
       </section>
+
+      {/* C2. AURELIA TECHNICAL MARKET ANALYSIS PANEL */}
+      {showAnalysisPanel && analysis && (
+        <section
+          className={`ov-panel mdt-analysis-card ${isScanning ? "is-scanning" : ""}`}
+          aria-label="Aurelia Market Analysis"
+        >
+          <header className="ov-panel-header">
+            <div className="ov-title-row">
+              <span className="material-symbols-outlined ov-icon-20 ov-text-gold" aria-hidden="true">
+                auto_awesome
+              </span>
+              <h2 className="ov-panel-title">Aurelia Market Analysis · XAUUSD {activeSpec.label}</h2>
+              <span
+                className={`mdt-bias-badge ${
+                  analysis.bias === "Bullish"
+                    ? "is-bull"
+                    : analysis.bias === "Bearish"
+                      ? "is-bear"
+                      : "is-neutral"
+                }`}
+              >
+                {analysis.bias.toUpperCase()} ({analysis.score > 0 ? "+" : ""}{analysis.score}/100)
+              </span>
+            </div>
+
+            <div className="mdt-analysis-actions">
+              <button
+                type="button"
+                className="ov-sma-btn active"
+                onClick={handlePlotSupportResistance}
+                title="Plot auto Support (S1), Pivot, and Resistance (R1) levels on the chart"
+              >
+                <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">horizontal_rule</span>
+                <span>Plot S/R on Chart</span>
+              </button>
+              <button
+                type="button"
+                className="ov-tf-btn"
+                onClick={() => setShowAnalysisPanel(false)}
+                aria-label="Hide analysis panel"
+              >
+                Hide
+              </button>
+            </div>
+          </header>
+
+          {/* Bias Gauge Meter */}
+          <div className="mdt-bias-meter">
+            <div className="mdt-bias-scale">
+              <span className="ov-mono-xs ov-text-negative">Bearish (-100)</span>
+              <span className="ov-mono-xs ov-text-secondary">Neutral (0)</span>
+              <span className="ov-mono-xs ov-text-positive">Bullish (+100)</span>
+            </div>
+            <div className="mdt-bias-track">
+              <div
+                className="mdt-bias-marker"
+                style={{ left: `${((analysis.score + 100) / 200) * 100}%` }}
+              />
+            </div>
+          </div>
+
+          <p className="mdt-analysis-summary">{analysis.summary}</p>
+
+          {/* Key Technical Readouts + Pivot Support/Resistance */}
+          <div className="mdt-analysis-grid">
+            <div className="mdt-analysis-box">
+              <span className="ov-label-sm">TREND REGIME</span>
+              <strong
+                className={
+                  analysis.trendRegime === "Uptrend"
+                    ? "ov-text-positive"
+                    : analysis.trendRegime === "Downtrend"
+                      ? "ov-text-negative"
+                      : "ov-text-gold"
+                }
+              >
+                {analysis.trendRegime}
+              </strong>
+              <span className="ov-mono-xs ov-text-secondary">
+                EMA20: {analysis.ema20 ? analysis.ema20.toFixed(2) : "—"} · EMA50: {analysis.ema50 ? analysis.ema50.toFixed(2) : "—"}
+              </span>
+            </div>
+
+            <div className="mdt-analysis-box">
+              <span className="ov-label-sm">MOMENTUM (RSI / MACD)</span>
+              <strong className="ov-text-primary">
+                RSI {analysis.rsi14 !== null ? analysis.rsi14.toFixed(1) : "—"} ({analysis.rsiState})
+              </strong>
+              <span className="ov-mono-xs ov-text-secondary">
+                MACD Hist: {analysis.macdHistogram !== null ? `${analysis.macdHistogram >= 0 ? "+" : ""}${analysis.macdHistogram.toFixed(2)}` : "—"}
+              </span>
+            </div>
+
+            <div className="mdt-analysis-box">
+              <span className="ov-label-sm">VOLATILITY (ATR 14)</span>
+              <strong className="ov-text-gold">
+                {analysis.volatilityRegime} ({analysis.atr14 !== null ? `${analysis.atr14.toFixed(2)} pts` : "—"})
+              </strong>
+              <span className="ov-mono-xs ov-text-secondary">
+                {analysis.atrPct !== null ? `${analysis.atrPct.toFixed(3)}% of spot price` : "—"}
+              </span>
+            </div>
+
+            <div className="mdt-analysis-box">
+              <span className="ov-label-sm">KEY PIVOT LEVELS</span>
+              <div className="mdt-sr-pills">
+                <span className="mdt-sr-chip is-res">R1 {analysis.resistance1.toFixed(2)}</span>
+                <span className="mdt-sr-chip is-piv">P {analysis.pivot.toFixed(2)}</span>
+                <span className="mdt-sr-chip is-sup">S1 {analysis.support1.toFixed(2)}</span>
+              </div>
+              <span className="ov-mono-xs ov-text-secondary">
+                R2: {analysis.resistance2.toFixed(2)} · S2: {analysis.support2.toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          <div className="mdt-signal-strip">
+            {analysis.signals.map((sig) => (
+              <span
+                key={sig.label}
+                className={`mdt-signal-chip ${
+                  sig.tone === "positive"
+                    ? "is-bull"
+                    : sig.tone === "negative"
+                      ? "is-bear"
+                      : "is-neutral"
+                }`}
+              >
+                <span>{sig.label}:</span>
+                <strong>{sig.value}</strong>
+              </span>
+            ))}
+            <span className="ov-mono-xs ov-text-secondary">Technical Analysis · Research Only</span>
+          </div>
+        </section>
+      )}
 
       {/* D. SECONDARY RESEARCH PANELS: Data Integrity + Market Statistics */}
       <div className="mdt-info-grid">

@@ -416,3 +416,207 @@ export function buildCandlesCsv(
   );
   return [header, ...rows].join("\n");
 }
+
+
+export type MarketAnalysisReport = {
+  bias: "Bullish" | "Bearish" | "Neutral";
+  score: number; // -100 to +100
+  trendRegime: "Uptrend" | "Downtrend" | "Range-Bound";
+  volatilityRegime: "Low" | "Normal" | "Elevated";
+  rsi14: number | null;
+  rsiState: "Overbought" | "Oversold" | "Neutral" | "N/A";
+  macdLine: number | null;
+  macdSignal: number | null;
+  macdHistogram: number | null;
+  ema20: number | null;
+  ema50: number | null;
+  atr14: number | null;
+  atrPct: number | null;
+  latestClose: number;
+  pivot: number;
+  resistance1: number;
+  resistance2: number;
+  support1: number;
+  support2: number;
+  summary: string;
+  signals: Array<{ label: string; value: string; tone: "positive" | "negative" | "neutral" }>;
+};
+
+export function analyzeMarket(candles: NormalizedCandle[]): MarketAnalysisReport | null {
+  if (candles.length < 5) return null;
+
+  const last = candles[candles.length - 1];
+  const latestClose = last.close;
+  const rsi14 = computeRSI(candles, 14);
+  const atr14 = computeATR(candles, 14);
+  const atrPct = atr14 !== null && latestClose > 0 ? (atr14 / latestClose) * 100 : null;
+
+  const ema12Arr = computeEMA(candles, 12);
+  const ema20Arr = computeEMA(candles, 20);
+  const ema26Arr = computeEMA(candles, 26);
+  const ema50Arr = computeEMA(candles, 50);
+
+  const ema20 = ema20Arr.length > 0 ? ema20Arr[ema20Arr.length - 1].value : null;
+  const ema50 = ema50Arr.length > 0 ? ema50Arr[ema50Arr.length - 1].value : null;
+
+  // Compute MACD (12, 26, 9) from aligned EMA12 and EMA26
+  const ema12Map = new Map<number, number>(ema12Arr.map((p) => [p.time, p.value]));
+  const macdSeries: number[] = [];
+  for (const p of ema26Arr) {
+    const fast = ema12Map.get(p.time);
+    if (fast !== undefined) {
+      macdSeries.push(fast - p.value);
+    }
+  }
+
+  let macdLine: number | null = null;
+  let macdSignal: number | null = null;
+  let macdHistogram: number | null = null;
+  if (macdSeries.length > 0) {
+    macdLine = macdSeries[macdSeries.length - 1];
+    if (macdSeries.length >= 9) {
+      const k = 2 / (9 + 1);
+      let sig = macdSeries.slice(0, 9).reduce((a, b) => a + b, 0) / 9;
+      for (let i = 9; i < macdSeries.length; i += 1) {
+        sig = macdSeries[i] * k + sig * (1 - k);
+      }
+      macdSignal = sig;
+      macdHistogram = macdLine - sig;
+    }
+  }
+
+  // Classic pivot + support/resistance from the recent lookback window (up to 48 bars)
+  const lookback = candles.slice(-Math.min(48, candles.length));
+  const highMax = Math.max(...lookback.map((c) => c.high));
+  const lowMin = Math.min(...lookback.map((c) => c.low));
+  const pivot = (highMax + lowMin + latestClose) / 3;
+  const range = Math.max(highMax - lowMin, 0.01);
+  const resistance1 = 2 * pivot - lowMin;
+  const support1 = 2 * pivot - highMax;
+  const resistance2 = pivot + range;
+  const support2 = pivot - range;
+
+  // Composite technical score (-100 to +100)
+  let score = 0;
+  const signals: MarketAnalysisReport["signals"] = [];
+
+  if (ema20 !== null) {
+    if (latestClose > ema20) {
+      score += 20;
+      signals.push({ label: "Price vs EMA(20)", value: "Above (+20)", tone: "positive" });
+    } else {
+      score -= 20;
+      signals.push({ label: "Price vs EMA(20)", value: "Below (-20)", tone: "negative" });
+    }
+  }
+
+  if (ema20 !== null && ema50 !== null) {
+    if (ema20 > ema50) {
+      score += 25;
+      signals.push({ label: "EMA(20/50) Cross", value: "Bullish (+25)", tone: "positive" });
+    } else {
+      score -= 25;
+      signals.push({ label: "EMA(20/50) Cross", value: "Bearish (-25)", tone: "negative" });
+    }
+  }
+
+  let rsiState: MarketAnalysisReport["rsiState"] = "N/A";
+  if (rsi14 !== null) {
+    if (rsi14 >= 70) {
+      rsiState = "Overbought";
+      score -= 15;
+      signals.push({ label: "RSI(14)", value: `${rsi14.toFixed(1)} Overbought`, tone: "negative" });
+    } else if (rsi14 <= 30) {
+      rsiState = "Oversold";
+      score += 15;
+      signals.push({ label: "RSI(14)", value: `${rsi14.toFixed(1)} Oversold`, tone: "positive" });
+    } else if (rsi14 >= 55) {
+      rsiState = "Neutral";
+      score += 15;
+      signals.push({ label: "RSI(14)", value: `${rsi14.toFixed(1)} Bullish Mom.`, tone: "positive" });
+    } else if (rsi14 <= 45) {
+      rsiState = "Neutral";
+      score -= 15;
+      signals.push({ label: "RSI(14)", value: `${rsi14.toFixed(1)} Bearish Mom.`, tone: "negative" });
+    } else {
+      rsiState = "Neutral";
+      signals.push({ label: "RSI(14)", value: `${rsi14.toFixed(1)} Balanced`, tone: "neutral" });
+    }
+  }
+
+  if (macdHistogram !== null) {
+    if (macdHistogram > 0) {
+      score += 20;
+      signals.push({ label: "MACD Histogram", value: `+${macdHistogram.toFixed(2)} Bullish`, tone: "positive" });
+    } else if (macdHistogram < 0) {
+      score -= 20;
+      signals.push({ label: "MACD Histogram", value: `${macdHistogram.toFixed(2)} Bearish`, tone: "negative" });
+    } else {
+      signals.push({ label: "MACD Histogram", value: "Flat (0.00)", tone: "neutral" });
+    }
+  }
+
+  // Recent 5-bar price momentum
+  const momAnchor = candles[Math.max(0, candles.length - 6)].close;
+  const momDelta = latestClose - momAnchor;
+  if (momDelta > 0) {
+    score += 15;
+    signals.push({ label: "5-Bar Momentum", value: `+${momDelta.toFixed(2)} pts`, tone: "positive" });
+  } else if (momDelta < 0) {
+    score -= 15;
+    signals.push({ label: "5-Bar Momentum", value: `${momDelta.toFixed(2)} pts`, tone: "negative" });
+  }
+
+  score = Math.max(-100, Math.min(100, score));
+  const bias: MarketAnalysisReport["bias"] =
+    score >= 20 ? "Bullish" : score <= -20 ? "Bearish" : "Neutral";
+  const trendRegime: MarketAnalysisReport["trendRegime"] =
+    ema20 !== null && ema50 !== null
+      ? Math.abs(ema20 - ema50) / latestClose < 0.0005
+        ? "Range-Bound"
+        : ema20 > ema50
+          ? "Uptrend"
+          : "Downtrend"
+      : bias === "Bullish"
+        ? "Uptrend"
+        : bias === "Bearish"
+          ? "Downtrend"
+          : "Range-Bound";
+
+  const volatilityRegime: MarketAnalysisReport["volatilityRegime"] =
+    atrPct === null
+      ? "Normal"
+      : atrPct >= 0.35
+        ? "Elevated"
+        : atrPct <= 0.1
+          ? "Low"
+          : "Normal";
+
+  const summary =
+    `XAUUSD structure reads ${bias.toLowerCase()} (${score > 0 ? "+" : ""}${score}/100) in a ${trendRegime.toLowerCase()} with ${volatilityRegime.toLowerCase()} volatility. ` +
+    `Nearest support S1 sits at $${support1.toFixed(2)} and resistance R1 at $${resistance1.toFixed(2)}.`;
+
+  return {
+    bias,
+    score,
+    trendRegime,
+    volatilityRegime,
+    rsi14,
+    rsiState,
+    macdLine,
+    macdSignal,
+    macdHistogram,
+    ema20,
+    ema50,
+    atr14,
+    atrPct,
+    latestClose,
+    pivot,
+    resistance1,
+    resistance2,
+    support1,
+    support2,
+    summary,
+    signals,
+  };
+}

@@ -3,6 +3,7 @@ import {
   TIMEFRAME_SPECS,
   aggregateCandles,
   analyzeDataIntegrity,
+  analyzeMarket,
   buildCandlesCsv,
   computeATR,
   computeBollinger,
@@ -149,5 +150,18 @@ describe("marketDataAnalytics", () => {
     expect(monthly[0].timestamp).toBe("2024-07-01T00:00:00.000Z");
     expect(monthly[0].volume).toBe(2200);
     expect(monthly[1].timestamp).toBe("2024-12-01T00:00:00.000Z");
+  });
+
+  it("computes technical MarketAnalysisReport with bias, trend, MACD, RSI, and S/R pivots", () => {
+    const candles = normalizeCandles(makeCandles(60));
+    const report = analyzeMarket(candles);
+    expect(report).not.toBeNull();
+    expect(report!.bias).toBe("Bullish");
+    expect(report!.score).toBeGreaterThan(0);
+    expect(report!.trendRegime).toBe("Uptrend");
+    expect(report!.resistance1).toBeGreaterThan(report!.support1);
+    expect(report!.signals.length).toBeGreaterThan(0);
+    expect(report!.summary).toContain("XAUUSD");
+    expect(analyzeMarket(candles.slice(0, 3))).toBeNull();
   });
 });

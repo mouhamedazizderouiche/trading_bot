@@ -3568,3 +3568,300 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+   Market Terminal — Analysis Panel, Sound Toggle & Visual Design Effects
+   ============================================================================ */
+
+.mdt-glass-header {
+  background: linear-gradient(135deg, rgba(19, 28, 41, 0.96), rgba(12, 18, 28, 0.96));
+  border: 1px solid rgba(214, 177, 94, 0.22);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.mdt-analyze-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(230, 196, 112, 0.55);
+  background: linear-gradient(135deg, #d6b15e, #b88d32);
+  color: #0b1017;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(214, 177, 94, 0.22);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.16s ease;
+}
+
+.mdt-analyze-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 0 26px rgba(214, 177, 94, 0.42);
+}
+
+.mdt-analyze-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mdt-analyze-btn.is-scanning {
+  animation: mdtPulseGold 0.55s ease-in-out infinite alternate;
+}
+
+.mdt-sfx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #263443;
+  background: #121a26;
+  color: #8c9aa8;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.mdt-sfx-btn.is-on {
+  border-color: rgba(63, 185, 132, 0.45);
+  background: rgba(63, 185, 132, 0.12);
+  color: #4be39f;
+}
+
+.mdt-flash-up {
+  animation: mdtFlashUp 0.65s ease;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.mdt-flash-down {
+  animation: mdtFlashDown 0.65s ease;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+@keyframes mdtFlashUp {
+  0% { background: rgba(63, 185, 132, 0.35); }
+  100% { background: transparent; }
+}
+
+@keyframes mdtFlashDown {
+  0% { background: rgba(216, 108, 108, 0.35); }
+  100% { background: transparent; }
+}
+
+@keyframes mdtPulseGold {
+  0% { box-shadow: 0 0 12px rgba(214, 177, 94, 0.3); }
+  100% { box-shadow: 0 0 28px rgba(214, 177, 94, 0.72); }
+}
+
+.mdt-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+}
+
+.mdt-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mdt-analysis-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid rgba(214, 177, 94, 0.28);
+  background: linear-gradient(160deg, rgba(17, 25, 37, 0.96), rgba(11, 16, 24, 0.98));
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.mdt-analysis-card.is-scanning {
+  border-color: rgba(214, 177, 94, 0.75);
+  box-shadow: 0 0 32px rgba(214, 177, 94, 0.22);
+}
+
+.mdt-analysis-card.is-scanning::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(214, 177, 94, 0.14), transparent);
+  animation: mdtScanSweep 0.55s ease-out;
+  pointer-events: none;
+}
+
+@keyframes mdtScanSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.mdt-analysis-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mdt-bias-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.mdt-bias-badge.is-bull {
+  background: rgba(63, 185, 132, 0.16);
+  border: 1px solid rgba(63, 185, 132, 0.42);
+  color: #4be39f;
+}
+
+.mdt-bias-badge.is-bear {
+  background: rgba(216, 108, 108, 0.16);
+  border: 1px solid rgba(216, 108, 108, 0.42);
+  color: #f08a8a;
+}
+
+.mdt-bias-badge.is-neutral {
+  background: rgba(214, 177, 94, 0.14);
+  border: 1px solid rgba(214, 177, 94, 0.35);
+  color: #e6c470;
+}
+
+.mdt-bias-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mdt-bias-scale {
+  display: flex;
+  justify-content: space-between;
+}
+
+.mdt-bias-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d86c6c 0%, #d6b15e 50%, #3fb984 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.mdt-bias-marker {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f6f9fc;
+  border: 2px solid #0b1017;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+  transform: translate(-50%, -50%);
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mdt-analysis-summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #dbe4ef;
+}
+
+.mdt-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mdt-analysis-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0d141f;
+  border: 1px solid #1e2d3f;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.mdt-analysis-box:hover {
+  border-color: rgba(214, 177, 94, 0.35);
+  transform: translateY(-1px);
+}
+
+.mdt-sr-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mdt-sr-chip {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mdt-sr-chip.is-res {
+  background: rgba(216, 108, 108, 0.16);
+  color: #f08a8a;
+}
+
+.mdt-sr-chip.is-piv {
+  background: rgba(214, 177, 94, 0.16);
+  color: #e6c470;
+}
+
+.mdt-sr-chip.is-sup {
+  background: rgba(63, 185, 132, 0.16);
+  color: #4be39f;
+}
+
+.mdt-signal-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid #1e2b3b;
+}
+
+.mdt-signal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  background: #101824;
+  border: 1px solid #223042;
+  color: #a9b8c8;
+}
+
+.mdt-signal-chip.is-bull strong { color: #4be39f; }
+.mdt-signal-chip.is-bear strong { color: #f08a8a; }
+.mdt-signal-chip.is-neutral strong { color: #e6c470; }
+
+@media (max-width: 1100px) {
+  .mdt-analysis-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .mdt-analysis-grid {
+    grid-template-columns: 1fr;
+  }
+}
