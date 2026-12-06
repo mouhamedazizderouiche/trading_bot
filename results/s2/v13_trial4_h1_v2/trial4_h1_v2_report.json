@@ -1,0 +1,281 @@
+{
+  "trial_id": 4,
+  "trials_budget": "4 of 41",
+  "strategy_id": "v13_h1_v2_h4_tsmom",
+  "verdict": "FAIL / NO EDGE FOUND",
+  "git_commit": "109eb4fea906b359459a9f7be9b105bb8f6dcb0c",
+  "manifest_sha256": "a909e54ac926c2c2cc66df980712bc9a68df878a06939e91610391aecf7c817e",
+  "h1_dataset_sha256": "c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b",
+  "validation_touched": false,
+  "oos_touched": false,
+  "gates": {
+    "realized_trades_ge_300": {
+      "pass": true,
+      "value": 526,
+      "threshold": ">= 300"
+    },
+    "month_block_ci95_low_gt_0": {
+      "pass": true,
+      "value": [
+        0.0014,
+        0.194
+      ],
+      "threshold": "low > 0.0"
+    },
+    "beats_matched_random_p95": {
+      "pass": false,
+      "value": 0.0966,
+      "threshold": "> 0.0997"
+    },
+    "beats_direction_placebo": {
+      "pass": true,
+      "value": 0.0966,
+      "threshold": "> -0.1343"
+    },
+    "stress_2x_spread_gt_0": {
+      "pass": true,
+      "value": 0.073,
+      "threshold": "> 0.0"
+    },
+    "stress_2x_swap_gt_0": {
+      "pass": true,
+      "value": 0.0755,
+      "threshold": "> 0.0"
+    },
+    "consistency_10of20_yrs_and_2of3_suberas": {
+      "pass": true,
+      "value": "10/20 yrs, 3/3 sub-eras, min_sub=5.06R",
+      "threshold": ">=10/20 yrs, >=2/3 sub-eras, min>=-15R"
+    },
+    "concentration_leave_best_year_out": {
+      "pass": true,
+      "value": "max_yr=30.67%, lbyo_net_r=0.0696",
+      "threshold": "max_yr<=35% or lbyo_net_r>0"
+    }
+  },
+  "primary_1x_spread_1x_swap": {
+    "conditional_label": "CONDITIONAL (J4 bid-only era spread + ESTIMATE_UNVERIFIED commission & swap; demo-server history)",
+    "trade_count": 526,
+    "wins": 223,
+    "losses": 303,
+    "win_rate_pct": 42.4,
+    "avg_win_r": 0.9943,
+    "avg_loss_r": 0.5641,
+    "avg_win_to_loss": 1.7627,
+    "total_net_r": 50.81,
+    "annualized_net_r": 2.483,
+    "net_expectancy_r": 0.0966,
+    "realized_sigma_r": 1.1378,
+    "realized_lag1_rho": -0.0277,
+    "month_block_ci95_low_r": 0.0014,
+    "month_block_ci95_high_r": 0.194,
+    "plain_ci95_low_r": 0.0069,
+    "plain_ci95_high_r": 0.1988,
+    "profit_factor": 1.2973,
+    "estimated_max_dd_pct": 7.55,
+    "median_stop_points": 1677.9,
+    "median_bars_held_h4": 11.0,
+    "total_comm_r": 2.514,
+    "total_swap_r": 11.098,
+    "gap_interrupted_count": 6,
+    "sharpe_per_trade": 0.0849,
+    "dsr_prob_n4_upper_bound": 0.8718,
+    "trials_counted": 4,
+    "prior_trials": "unknown",
+    "positive_full_years_2005_2024": "10/20",
+    "positive_full_years_count": 10,
+    "sub_eras": {
+      "2005-2011": {
+        "trades": 186,
+        "total_net_r": 5.06,
+        "mean_net_r": 0.0272,
+        "total_swap_r": 3.198
+      },
+      "2012-2018": {
+        "trades": 172,
+        "total_net_r": 22.443,
+        "mean_net_r": 0.1305,
+        "total_swap_r": 3.117
+      },
+      "2019-2025-06": {
+        "trades": 168,
+        "total_net_r": 23.307,
+        "mean_net_r": 0.1387,
+        "total_swap_r": 4.782
+      }
+    },
+    "positive_sub_eras_count": 3,
+    "min_sub_era_net_r": 5.06,
+    "max_single_year_share_pct": 30.67,
+    "max_single_month_share_pct": 17.21,
+    "best_year": 2020,
+    "leave_best_year_out_net_r": 0.0696,
+    "leave_best_year_out_ci95_low_r": -0.0206,
+    "yearly_net_r": {
+      "2005": {
+        "trades": 23,
+        "net_r": -5.164
+      },
+      "2006": {
+        "trades": 30,
+        "net_r": -0.854
+      },
+      "2007": {
+        "trades": 28,
+        "net_r": -7.86
+      },
+      "2008": {
+        "trades": 25,
+        "net_r": 10.313
+      },
+      "2009": {
+        "trades": 21,
+        "net_r": 8.029
+      },
+      "2010": {
+        "trades": 27,
+        "net_r": 2.253
+      },
+      "2011": {
+        "trades": 32,
+        "net_r": -1.657
+      },
+      "2012": {
+        "trades": 20,
+        "net_r": 2.549
+      },
+      "2013": {
+        "trades": 24,
+        "net_r": 11.452
+      },
+      "2014": {
+        "trades": 20,
+        "net_r": 5.97
+      },
+      "2015": {
+        "trades": 23,
+        "net_r": -0.287
+      },
+      "2016": {
+        "trades": 25,
+        "net_r": 7.557
+      },
+      "2017": {
+        "trades": 31,
+        "net_r": -2.126
+      },
+      "2018": {
+        "trades": 29,
+        "net_r": -2.671
+      },
+      "2019": {
+        "trades": 21,
+        "net_r": 11.961
+      },
+      "2020": {
+        "trades": 20,
+        "net_r": 15.582
+      },
+      "2021": {
+        "trades": 23,
+        "net_r": -3.109
+      },
+      "2022": {
+        "trades": 31,
+        "net_r": -1.6
+      },
+      "2023": {
+        "trades": 30,
+        "net_r": -3.198
+      },
+      "2024": {
+        "trades": 26,
+        "net_r": 1.285
+      },
+      "2025": {
+        "trades": 17,
+        "net_r": 2.386
+      }
+    }
+  },
+  "stress_2x_spread_1x_swap": {
+    "trade_count": 528,
+    "net_expectancy_r": 0.073,
+    "annualized_net_r": 1.884,
+    "month_block_ci95_low_r": -0.0209,
+    "month_block_ci95_high_r": 0.1691,
+    "profit_factor": 1.2182,
+    "estimated_max_dd_pct": 9.91
+  },
+  "stress_1x_spread_2x_swap": {
+    "trade_count": 526,
+    "net_expectancy_r": 0.0755,
+    "annualized_net_r": 1.94,
+    "month_block_ci95_low_r": -0.0193,
+    "month_block_ci95_high_r": 0.1714,
+    "profit_factor": 1.2266,
+    "estimated_max_dd_pct": 8.35
+  },
+  "stress_2x_spread_2x_swap": {
+    "trade_count": 528,
+    "net_expectancy_r": 0.0522,
+    "annualized_net_r": 1.348,
+    "month_block_ci95_low_r": -0.0411,
+    "month_block_ci95_high_r": 0.1465,
+    "profit_factor": 1.1524,
+    "estimated_max_dd_pct": 10.63
+  },
+  "direction_placebo_1x": {
+    "trade_count": 908,
+    "net_expectancy_r": -0.1343,
+    "annualized_net_r": -5.96,
+    "month_block_ci95_low_r": -0.188,
+    "month_block_ci95_high_r": -0.0753,
+    "profit_factor": 0.6757
+  },
+  "controls_and_benchmarks": {
+    "matched_random_control_200_draws": {
+      "mean_net_r": -0.0038,
+      "p95_net_r": 0.0997
+    },
+    "time_in_market_buy_and_hold": {
+      "time_in_market_pct": 21.52,
+      "matched_window_long_net_expectancy_r": 0.0414,
+      "matched_window_long_total_net_r": 21.771,
+      "continuous_2005_2025_spot_return_pct": 670.7
+    },
+    "side_split": {
+      "BUY": {
+        "trades": 330,
+        "net_expectancy_r": 0.122,
+        "month_block_ci95": [
+          0.0081,
+          0.2437
+        ],
+        "profit_factor": 1.4001,
+        "win_rate_pct": 47.27,
+        "total_swap_r": 7.141
+      },
+      "SELL": {
+        "trades": 196,
+        "net_expectancy_r": 0.0538,
+        "month_block_ci95": [
+          -0.1046,
+          0.2301
+        ],
+        "profit_factor": 1.15,
+        "win_rate_pct": 34.18,
+        "total_swap_r": 3.957
+      }
+    }
+  },
+  "sensitivity_with_2004": {
+    "trade_count": 544,
+    "net_expectancy_r": 0.083,
+    "annualized_net_r": 2.149,
+    "month_block_ci95_low_r": -0.0074,
+    "month_block_ci95_high_r": 0.1867,
+    "profit_factor": 1.2527
+  },
+  "timestamp_utc": "2026-12-06T14:39:23.499682+00:00"
+}
