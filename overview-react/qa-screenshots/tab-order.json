@@ -1,0 +1,129 @@
+[
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Overview",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 80
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Market Data",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 124
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Strategies",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 168
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Signal History",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 212
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Backtesting",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 256
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Data Sources",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 300
+  },
+  {
+    "tag": "a",
+    "role": null,
+    "name": "Settings",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 8,
+    "y": 344
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "Account menu",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1824,
+    "y": 31
+  },
+  {
+    "tag": "button",
+    "role": "tab",
+    "name": "M5",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1079,
+    "y": 221,
+    "shot": true
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "SMA (20) overlay",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1322,
+    "y": 220
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "Chart display settings",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1399,
+    "y": 216
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "Filter signals",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 811,
+    "y": 713
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "Refresh feed status",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1417,
+    "y": 713
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "name": "Open Strategies",
+    "visible": true,
+    "outline": "solid 2px rgb(214, 177, 94)",
+    "x": 1853,
+    "y": 592
+  }
+]

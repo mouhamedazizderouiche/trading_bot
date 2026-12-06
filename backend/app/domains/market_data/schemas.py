@@ -82,3 +82,51 @@ class MarketQuoteBridgeIngest(BaseModel):
 class MarketQuoteBridgeIngestResponse(BaseModel):
     inserted: bool
     quote: MarketQuoteRead
+
+
+class MarketCandleBridgeIngest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument: str = Field(
+        min_length=3,
+        max_length=20,
+        pattern=r"^[A-Z0-9_]+$",
+    )
+    timeframe: CandleTimeframe
+    timestamp: datetime
+    open: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    high: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    low: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    close: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    volume: Decimal = Field(ge=0, max_digits=20, decimal_places=8)
+    source: str = Field(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_.:-]+$",
+    )
+    is_complete: Literal[True]
+
+    @field_validator("open", "high", "low", "close", "volume", mode="before")
+    @classmethod
+    def require_decimal_string(cls, value):
+        if not isinstance(value, str):
+            raise ValueError("OHLCV values must be supplied as decimal strings")
+        return value
+
+    @model_validator(mode="after")
+    def validate_candle(self):
+        if self.timestamp.tzinfo is None or self.timestamp.utcoffset() is None:
+            raise ValueError("Timestamp must include a timezone")
+
+        if self.high < max(self.open, self.close, self.low):
+            raise ValueError("High cannot be lower than open, close, or low")
+
+        if self.low > min(self.open, self.close, self.high):
+            raise ValueError("Low cannot be higher than open, close, or high")
+
+        return self
+
+
+class MarketCandleBridgeIngestResponse(BaseModel):
+    inserted: bool
+    candle: MarketCandleRead

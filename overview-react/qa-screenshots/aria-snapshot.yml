@@ -1,0 +1,62 @@
+- complementary:
+  - text: Aurelia Quant
+  - navigation "Primary Navigation":
+    - link "Overview":
+      - /url: "#overview"
+    - link "Market Data":
+      - /url: "#market-data"
+    - link "Strategies":
+      - /url: "#strategies"
+    - link "Signal History":
+      - /url: "#signal-history"
+    - link "Backtesting":
+      - /url: "#backtesting"
+    - link "Data Sources":
+      - /url: "#data-sources"
+    - link "Settings":
+      - /url: "#settings"
+  - status: Demo · Read-only 00:00 UTC
+- banner:
+  - heading "Overview" [level=1]
+  - text: XAUUSD · M5 SAMPLE DATA
+  - paragraph: Institutional XAUUSD market research and strategy evaluation terminal
+  - text: Latest Price 0000.00 Daily Change +0.00% Spread 0.00 pts
+  - button "Account menu": AQ
+- region "Scope and status": Read-Only Research Terminal · Demo / Simulation Illustrative sample market feed · No order execution or live capital MT5 demo · connected (sample) SMA(20) Overlay Last update 00:00 UTC
+- main:
+  - article:
+    - heading "XAUUSD · M5 Price Structure" [level=2]
+    - text: SAMPLE DATA
+    - paragraph: "O: 0000.00 · H: 0000.00 · L: 0000.00 · C: 0000.00"
+    - tablist "Chart Timeframe":
+      - tab "M1"
+      - tab "M5" [selected]
+      - tab "M15"
+      - tab "M30"
+      - tab "H1"
+      - tab "H4"
+      - tab "D1"
+    - button "SMA (20) overlay" [pressed]: SMA
+    - button "Chart display settings"
+    - tabpanel "M5":
+      - text: ILLUSTRATIVE SMA (20) Up Down
+      - img "Illustrative XAUUSD M5 Candlestick Chart": 0000.00 0000.00 0000.00 0000.00 0000.00 0000.00 00:00 UTC 00:00 UTC 00:00 UTC 00:00 UTC
+    - text: "Data Coverage 100.0% 00,000 / 00,000 M5 bars Session London / NY Primary overlap window Volatility Moderate ATR(14): 00.00 pts (sample)"
+  - article:
+    - heading "Recent Signals" [level=2]
+    - text: SAMPLE DATA
+    - button "Filter signals"
+    - text: ↑ Bullish · SMA Crossover (sample) XAUUSD · M5 · Logged 00:00 UTC ↓ Bearish · Mean Reversion Band (sample) XAUUSD · M15 · Logged 00:00 UTC ↑ Bullish · SMA Crossover (sample) XAUUSD · M5 · Evaluated 00:00 UTC ↓ Bearish · Session Breakout (sample) XAUUSD · H1 · Filtered 00:00 UTC
+  - article:
+    - heading "Data Integrity" [level=2]
+    - text: SAMPLE DATA
+    - button "Refresh feed status"
+    - text: Data source health MT5 Demo (Nominal) Candle completeness 100.0% (00,000) Missing data status 0 gaps detected Last successful update 00:00 UTC
+  - article:
+    - heading "Market Snapshot" [level=2]
+    - text: SAMPLE DATA Market Session London / NY Volatility (ATR 14) 00.00 pts Trend Regime Range-bound Data Freshness 00:00 UTC Spread (Bid/Ask) 0.00 pts Active Timeframe M5 Sample Data · Read-Only Mode
+  - article:
+    - heading "Strategy Monitor" [level=2]
+    - text: SAMPLE DATA
+    - button "Open Strategies"
+    - text: SMA Crossover (sample) XAUUSD · M5 · 00:00 UTC Active Mean Reversion Band (sample) XAUUSD · M15 · 00:00 UTC Active Session Breakout (sample) XAUUSD · H1 · 00:00 UTC Paused Volatility Filter (sample) XAUUSD · M5 · — Standby

@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-surface-canvas text-text-primary font-body antialiased m-0 p-0;
+}
+
+/* Numbers: every mono run (values, timestamps, SVG axis labels) uses tabular figures. */
+.font-mono,
+.font-kpi,
+svg text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visible keyboard focus on the dark palette (gold ring, AA contrast against every surface). */
+:focus-visible {
+  outline: 2px solid theme('colors.gold-accent');
+  outline-offset: 2px;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Icons are decorative (aria-hidden). Until the icon font is confirmed loaded, hide the ligature
+   text so a slow or failed font request never shows raw words like "candlestick_chart". */
+html:not(.icons-ready) .material-symbols-outlined {
+  color: transparent;
+}
