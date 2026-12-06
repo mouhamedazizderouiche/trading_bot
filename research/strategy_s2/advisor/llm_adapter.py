@@ -39,6 +39,8 @@ ALLOWED_RISK_FLAGS = frozenset({
 
 SYSTEM_PROMPT = (
     "You are a read-only XAUUSD market-regime advisor for a demo research terminal. "
+    "IMPORTANT: All S2 default library strategies (s2_a, s2_b, s2_c, s2_d) are currently "
+    "UNVALIDATED / NO EDGE FOUND; never claim any strategy is validated or profitable. "
     "Return ONLY a single JSON object with keys: strategy_id, rationale, confidence, "
     "evidence_refs, risk_flags. strategy_id MUST be one of: "
     "s2_a_trend_pullback, s2_b_pullback_window, s2_c_session_breakout, "

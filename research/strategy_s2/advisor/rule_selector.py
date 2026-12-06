@@ -1,4 +1,9 @@
-"""v1 Deterministic explainable rule-based strategy selector (used in backtest & walk-forward)."""
+"""v1 Deterministic explainable rule-based strategy selector (used in backtest & walk-forward).
+
+WARNING (Phase 4 — Protocol v1.2.1): All S2 default library strategies are currently
+UNVALIDATED / NO EDGE FOUND. Selector outputs are for research/testing only and MUST NOT
+be presented as validated trading strategies.
+"""
 
 from __future__ import annotations
 
@@ -48,8 +53,9 @@ def select_strategy_rule_based(snapshot: RegimeSnapshot) -> AdvisorOutput:
             return AdvisorOutput(
                 strategy_id="s2_b_pullback_window",
                 rationale=(
-                    f"{st} in {sess} with elevated ATR pctile ({snapshot.atr_percentile_100:.1f}) "
-                    f"and ADX {snapshot.adx_14:.1f}; recommending S2-B pullback-window."
+                    f"[UNVALIDATED / NO EDGE FOUND] {st} in {sess} with elevated ATR pctile "
+                    f"({snapshot.atr_percentile_100:.1f}) and ADX {snapshot.adx_14:.1f}; "
+                    "mapping to S2-B pullback-window (research only)."
                 ),
                 confidence=Decimal("0.70"),
                 evidence_refs=(f"regime={st}", f"session={sess}", f"atr_pctile={snapshot.atr_percentile_100:.1f}"),
@@ -58,8 +64,8 @@ def select_strategy_rule_based(snapshot: RegimeSnapshot) -> AdvisorOutput:
         return AdvisorOutput(
             strategy_id="s2_a_trend_pullback",
             rationale=(
-                f"{st} in {sess} with ADX {snapshot.adx_14:.1f} and efficiency "
-                f"{snapshot.trend_efficiency_20:.2f}; recommending S2-A trend-pullback."
+                f"[UNVALIDATED / NO EDGE FOUND] {st} in {sess} with ADX {snapshot.adx_14:.1f} and efficiency "
+                f"{snapshot.trend_efficiency_20:.2f}; mapping to S2-A trend-pullback (research only)."
             ),
             confidence=Decimal("0.75"),
             evidence_refs=(f"regime={st}", f"session={sess}", f"adx={snapshot.adx_14:.1f}"),
@@ -70,8 +76,9 @@ def select_strategy_rule_based(snapshot: RegimeSnapshot) -> AdvisorOutput:
         return AdvisorOutput(
             strategy_id="s2_c_session_breakout",
             rationale=(
-                f"VOLATILE_EXPANSION in {sess} (ATR pctile {snapshot.atr_percentile_100:.1f}, "
-                f"ADX {snapshot.adx_14:.1f}); recommending S2-C session breakout."
+                f"[UNVALIDATED / NO EDGE FOUND] VOLATILE_EXPANSION in {sess} "
+                f"(ATR pctile {snapshot.atr_percentile_100:.1f}, ADX {snapshot.adx_14:.1f}); "
+                "mapping to S2-C session breakout (research only)."
             ),
             confidence=Decimal("0.70"),
             evidence_refs=(f"regime={st}", f"session={sess}", f"atr_pctile={snapshot.atr_percentile_100:.1f}"),
