@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -29,7 +29,7 @@ async function submitLogin() {
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", {
-      name: /^sign in$/i,
+      name: /^sign in to workspace$/i,
     }));
   });
 }
@@ -82,7 +82,7 @@ describe("Authentication", () => {
     expect(screen.getByText("SESSION ACTIVE")).toBeTruthy();
     expect(screen.getByText("2", { selector: "strong" })).toBeTruthy();
 
-    expect(mockFetch).toHaveBeenCalledTimes(5);
+    expect(mockFetch).toHaveBeenCalledTimes(4);
 
     const accountsRequest = mockFetch.mock.calls[1];
     const accountHeaders = new Headers(accountsRequest?.[1]?.headers);
@@ -91,16 +91,15 @@ describe("Authentication", () => {
       "Bearer test-access-token",
     );
 
-    expect(mockFetch.mock.calls[2]?.[0]).toContain("/market-data/sources");
-    expect(mockFetch.mock.calls[3]?.[0]).toContain("/market-data/quotes/latest");
+    expect(mockFetch.mock.calls[2]?.[0]).toContain("/market-data/quotes/latest");
+    expect(mockFetch.mock.calls[3]?.[0]).toBe("/api/v1/strategies");
 
-    expect(mockFetch.mock.calls[4]?.[0]).toBe("/api/v1/strategies");
-
-    for (const request of mockFetch.mock.calls.slice(2, 5)) {
+    for (const request of mockFetch.mock.calls.slice(2, 4)) {
       const headers = new Headers(request[1]?.headers);
       expect(headers.get("Authorization")).toBe("Bearer test-access-token");
     }
 
++
     expect(localStorage.length).toBe(0);
     const storedSession = sessionStorage.getItem("xau-trading-session-v1");
     expect(storedSession).not.toBeNull();
@@ -150,7 +149,7 @@ describe("Authentication", () => {
       (await screen.findByRole("alert")).textContent,
     ).toContain("Unable to save your sign-in session");
 
-    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(sessionStorage.getItem("xau-trading-session-v1")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(2);
@@ -168,7 +167,7 @@ describe("Authentication", () => {
        (await screen.findByRole("alert")).textContent,
     ).toContain("Invalid username or password.");
 
-    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -197,7 +196,7 @@ describe("Authentication", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByText("Sign in to your account")).toBeTruthy();
+    expect(await screen.findByText("Welcome back")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(screen.queryByText("Trading overview")).toBeNull();
   });
@@ -216,7 +215,6 @@ describe("Authentication", () => {
           { id: 1, name: "Primary Portfolio", currency: "USD", created_at: "2026-11-13T12:00:00Z" },
         ]),
       )
-      .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse(null))
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(
@@ -228,7 +226,6 @@ describe("Authentication", () => {
 
     expect(await screen.findByText("Trading overview")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("link", { name: "Security" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Change password" }),
     );
@@ -251,14 +248,14 @@ describe("Authentication", () => {
 
     await waitFor(() => {
       expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-      expect(screen.getByText("Sign in to your account")).toBeTruthy();
+      expect(screen.getByText("Welcome back")).toBeTruthy();
     });
 
     expect(screen.getByRole("alert").textContent).toContain(
       "Your session is no longer valid. Please sign in again.",
     );
 
-    expect(mockFetch).toHaveBeenCalledTimes(6);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
   });
 
   it("rejects malformed login responses without creating a session", async () => {
@@ -300,7 +297,7 @@ describe("Authentication", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Unexpected account data received from the server.",
     );
-    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
@@ -314,7 +311,6 @@ describe("Authentication", () => {
           expires_in: 900,
         }),
       )
-      .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(
         jsonResponse({
@@ -349,7 +345,6 @@ describe("Authentication", () => {
           expires_in: 900,
         }),
       )
-      .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse(null))
       .mockResolvedValueOnce(
@@ -397,7 +392,6 @@ describe("Authentication", () => {
           },
         ]),
       )
-      .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse(null))
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(
@@ -412,7 +406,6 @@ describe("Authentication", () => {
 
     expect(await screen.findByText("Trading overview")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("link", { name: "Security" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Change password" }),
     );
@@ -439,10 +432,10 @@ describe("Authentication", () => {
       ),
     ).toBeTruthy();
 
-    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
     expect(screen.queryByText("Trading overview")).toBeNull();
-    expect(mockFetch).toHaveBeenCalledTimes(6);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
   });
   it("expires automatically when the access token lifetime ends", async () => {
     vi.useFakeTimers();
@@ -471,14 +464,10 @@ describe("Authentication", () => {
     });
 
     expect(screen.queryByText("SESSION ACTIVE")).toBeNull();
-    expect(screen.getByText("Sign in to your account")).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
 
     expect(screen.getByRole("alert").textContent).toContain(
       "Your session has expired. Please sign in again.",
     );
-  });
-
-
-});
-
+  });});
 
