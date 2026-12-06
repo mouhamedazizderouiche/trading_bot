@@ -1,0 +1,55 @@
+{
+  "trial_number": 9,
+  "strategy_id": "s3_f_h4_pullback_reversion_ai",
+  "protocol": "v2.4",
+  "h1_csv_sha256": "c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b",
+  "window": "WF OOS 2009-01-01 -> 2025-06-19 (2005-2008 warmup; Validation & OOS locked)",
+  "base_unfiltered_oos": {
+    "n": 207,
+    "net_exp_r": -0.10415466052980284,
+    "total_r": -21.560014729669188,
+    "win_rate": 0.36231884057971014,
+    "profit_factor": 0.8175571105514169,
+    "max_dd_r": 30.4237511657909
+  },
+  "ai_filtered_1x": {
+    "n": 108,
+    "net_exp_r": -0.119298737142302,
+    "total_r": -12.884263611368617,
+    "win_rate": 0.3425925925925926,
+    "profit_factor": 0.7939244324778549,
+    "max_dd_r": 22.099656038329933,
+    "ci95": [
+      -0.3384985881527878,
+      0.12367957204540576
+    ],
+    "r_per_year": -0.782286800933128
+  },
+  "ai_filtered_2x_cost": {
+    "n": 105,
+    "net_exp_r": -0.10181747038555529,
+    "total_r": -10.690834390483305,
+    "win_rate": 0.3619047619047619,
+    "profit_factor": 0.8247646308272384,
+    "max_dd_r": 22.213074375267194,
+    "ci95": [
+      -0.3196657550851707,
+      0.1606027806504519
+    ]
+  },
+  "matched_long_only_random_200": {
+    "mean": 0.040441090597932626,
+    "p50": 0.05072520634152411,
+    "p95": 0.2598975518880528
+  },
+  "positive_full_years": "6/16",
+  "gates": {
+    "G1_min_trades_200": false,
+    "G2_net_exp_gt_0.10R": false,
+    "G3_ci95_low_gt_0": false,
+    "G4_beats_long_only_random_p95": false,
+    "G5_2x_cost_stress_positive": false,
+    "G6_pos_years_ge_60pct": false
+  },
+  "verdict": "INCONCLUSIVE"
+}
