@@ -1,0 +1,72 @@
+{
+  "trial_number": 7,
+  "strategy_id": "s3_d_v2_base_rate_metalabel",
+  "protocol": "v2.2",
+  "h1_csv_sha256": "c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b",
+  "window": "WF OOS 2009-01-01 -> 2025-06-19 (2005-2008 warmup; Validation & OOS locked)",
+  "base_unfiltered_oos": {
+    "n": 753,
+    "net_exp_r": 0.07362982580103032,
+    "total_r": 55.44325882817583,
+    "win_rate": 0.3758300132802125,
+    "profit_factor": 1.2059647498316854,
+    "max_dd_r": 17.274004084053185
+  },
+  "ai_filtered_1x": {
+    "n": 392,
+    "net_exp_r": 0.11549739942021015,
+    "total_r": 45.27498057272238,
+    "win_rate": 0.40561224489795916,
+    "profit_factor": 1.3349170165334652,
+    "max_dd_r": 17.83724975922805,
+    "ci95": [
+      0.011530584414134196,
+      0.22896148751744783
+    ],
+    "r_per_year": 2.748936282496805
+  },
+  "ai_filtered_2x_cost": {
+    "n": 390,
+    "net_exp_r": 0.07565836496611116,
+    "total_r": 29.50676233678335,
+    "win_rate": 0.37948717948717947,
+    "profit_factor": 1.2052307304334016,
+    "max_dd_r": 20.12330745565417,
+    "ci95": [
+      -0.03632999800352945,
+      0.19027221390643612
+    ]
+  },
+  "matched_random_200": {
+    "mean": 0.008196618966388276,
+    "p50": 0.008995089432938705,
+    "p95": 0.11718383346867516
+  },
+  "long_split": {
+    "n": 325,
+    "net_exp_r": 0.17537984577117477,
+    "total_r": 56.9984498756318,
+    "win_rate": 0.41846153846153844,
+    "profit_factor": 1.5362379292060517,
+    "max_dd_r": 7.587561955288255
+  },
+  "short_split": {
+    "n": 67,
+    "net_exp_r": -0.17497715377476755,
+    "total_r": -11.723469302909425,
+    "win_rate": 0.34328358208955223,
+    "profit_factor": 0.5941958180386557,
+    "max_dd_r": 14.319371171273088
+  },
+  "positive_full_years": "9/16",
+  "gates": {
+    "G1_min_trades_300": true,
+    "G2_net_exp_gt_0.10R": true,
+    "G3_ci95_low_gt_0": true,
+    "G4_beats_random_p95": false,
+    "G5_2x_cost_stress_positive": true,
+    "G6_pos_years_ge_60pct": false,
+    "G7_both_sides_non_destructive": false
+  },
+  "verdict": "FAIL_PRIMARY"
+}
