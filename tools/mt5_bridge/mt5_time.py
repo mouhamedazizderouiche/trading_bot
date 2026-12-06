@@ -129,8 +129,14 @@ def server_epoch_ms_to_utc(srv_epoch_ms: int, server_tz: str | None = None) -> d
 def detect_live_server_offset_sec(
     tick_epoch_sec: int,
     now_utc_epoch: float | None = None,
+    *,
+    max_tick_age_sec: int = 300,
 ) -> int:
-    """Detect live broker server offset vs UTC snapped to 30-minute increments."""
+    """Detect live broker server offset vs UTC snapped to 30-minute increments.
+
+    Rejects stale ticks (where residual |raw_diff - snapped| > max_tick_age_sec or
+    tick is older than max_tick_age_sec) and implausible offsets (|offset| > 14h).
+    """
     if isinstance(tick_epoch_sec, bool) or not isinstance(tick_epoch_sec, int) or tick_epoch_sec <= 0:
         raise ValueError("tick_epoch_sec must be a positive integer")
     ref = time.time() if now_utc_epoch is None else float(now_utc_epoch)
@@ -138,4 +144,50 @@ def detect_live_server_offset_sec(
     snapped = int(round(raw_diff / 1800.0) * 1800)
     if abs(snapped) > 14 * 3600:
         raise ValueError(f"Detected server offset {snapped}s exceeds +/-14h sanity limit")
+    residual = abs(raw_diff - snapped)
+    if residual > max_tick_age_sec:
+        raise ValueError(
+            f"Stale or misaligned tick: residual {residual:.1f}s exceeds max_tick_age_sec={max_tick_age_sec}s"
+        )
     return snapped
+
+
+def resolve_live_tick_utc(
+    tick_epoch_ms: int,
+    *,
+    now_utc_epoch: float | None = None,
+    configured_tz: str | None = None,
+    fallback_tz: str = DEFAULT_MT5_SERVER_TZ,
+    max_tick_age_sec: int = 300,
+) -> tuple[datetime, int, str]:
+    """Resolve live MT5 tick timestamp to UTC with AUTO detection and safe fallback.
+
+    Returns (utc_datetime, offset_sec_applied, mode_used).
+    In AUTO mode, if the tick is stale (e.g. weekend) or implies an implausible offset,
+    safely falls back to `fallback_tz` rather than silently mis-shifting timestamps.
+    """
+    tz = resolve_server_tz(configured_tz)
+    fb_tz = resolve_server_tz(fallback_tz)
+    if tz != "AUTO":
+        utc_dt = server_epoch_ms_to_utc(tick_epoch_ms, tz)
+        off = (tick_epoch_ms // 1000) - int(utc_dt.timestamp())
+        return utc_dt, off, f"CONFIGURED:{tz}"
+
+    ref = time.time() if now_utc_epoch is None else float(now_utc_epoch)
+    # Check staleness against fallback_tz first (catches 48h weekend ticks that happen to be exact multiples of 1800s!)
+    fb_utc = server_epoch_ms_to_utc(tick_epoch_ms, fb_tz)
+    age_vs_fb = abs(ref - fb_utc.timestamp())
+    if age_vs_fb > max_tick_age_sec:
+        off = (tick_epoch_ms // 1000) - int(fb_utc.timestamp())
+        return fb_utc, off, f"FALLBACK_STALE_TICK:{fb_tz}"
+
+    try:
+        off_sec = detect_live_server_offset_sec(
+            tick_epoch_ms // 1000,
+            now_utc_epoch=ref,
+            max_tick_age_sec=max_tick_age_sec,
+        )
+        return mt5_epoch_ms_to_utc(tick_epoch_ms - off_sec * 1000), off_sec, "AUTO_LIVE"
+    except ValueError:
+        off = (tick_epoch_ms // 1000) - int(fb_utc.timestamp())
+        return fb_utc, off, f"FALLBACK_IMPLAUSIBLE_OFFSET:{fb_tz}"
