@@ -1,8 +1,8 @@
 # Protocol v1.3 Pre-Registration DRAFT (F4, Revised per L1–L6 & M1–M2)
 
-> **STATUS: `DRAFT — NOT FROZEN, NOT RUN.`**  
+> **STATUS: `FROZEN — Protocol v1.3 (Tag: s2-phase4-v1.3-frozen; Trial #4 Authorized)`**  
 > **Pre-Freeze Provenance Commit (L2):** `228659d6acb8f292047268fe2656eadae5f3db60` (`2026-12-04 17:08:36 +0100`) — commits `H1-V2` as canonical and all J1–J6 / K1–K7 audits **before** any v1.3 freeze or P&L run.  
-> **No freeze (`MANIFEST_v1.3.sha256` + git tag), no P&L run, and no Validation/OOS access until explicit user approval.**
+> **Scope:** Trial #4 (`H1-V2` ONLY) on `2005-01-01 → 2025-06-19`. No parameter changes, no reruns, no V1/V3, Validation & OOS stay 100% locked.
 
 ---
 
