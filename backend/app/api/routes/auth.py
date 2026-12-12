@@ -35,27 +35,47 @@ router = APIRouter(
 
 _LOGIN_RATE_WINDOW_SEC = 60.0
 _LOGIN_MAX_FAILURES = 10
-_LOGIN_FAILURES_BY_IP: dict[str, deque[float]] = defaultdict(deque)
+_MAX_TRACKED_KEYS = 1000
+_LOGIN_FAILURES_BY_KEY: dict[str, deque[float]] = {}
 
 
-def _check_login_rate_limit(client_ip: str) -> None:
+def _evict_if_needed(store: dict[str, deque[float]], now_m: float, window_sec: float) -> None:
+    if len(store) < _MAX_TRACKED_KEYS:
+        return
+    expired = [k for k, q in store.items() if not q or (now_m - q[-1]) > window_sec]
+    for k in expired:
+        store.pop(k, None)
+    while len(store) >= _MAX_TRACKED_KEYS:
+        oldest_key = next(iter(store))
+        store.pop(oldest_key, None)
+
+
+def _check_login_rate_limit(rate_key: str) -> None:
     now_m = time.monotonic()
-    q = _LOGIN_FAILURES_BY_IP[client_ip]
+    q = _LOGIN_FAILURES_BY_KEY.get(rate_key)
+    if q is None:
+        return
     while q and (now_m - q[0]) > _LOGIN_RATE_WINDOW_SEC:
         q.popleft()
+    if not q:
+        _LOGIN_FAILURES_BY_KEY.pop(rate_key, None)
+        return
     if len(q) >= _LOGIN_MAX_FAILURES:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed login attempts. Please wait 60 seconds and try again.",
+            detail="Too many failed authentication attempts. Please wait 60 seconds and try again.",
         )
 
 
-def _record_login_failure(client_ip: str) -> None:
-    _LOGIN_FAILURES_BY_IP[client_ip].append(time.monotonic())
+def _record_login_failure(rate_key: str) -> None:
+    now_m = time.monotonic()
+    _evict_if_needed(_LOGIN_FAILURES_BY_KEY, now_m, _LOGIN_RATE_WINDOW_SEC)
+    q = _LOGIN_FAILURES_BY_KEY.setdefault(rate_key, deque())
+    q.append(now_m)
 
 
-def _clear_login_failures(client_ip: str) -> None:
-    _LOGIN_FAILURES_BY_IP.pop(client_ip, None)
+def _clear_login_failures(rate_key: str) -> None:
+    _LOGIN_FAILURES_BY_KEY.pop(rate_key, None)
 
 
 def _invalid_login() -> HTTPException:
@@ -118,17 +138,25 @@ async def login(
 )
 async def change_password(
     payload: PasswordChangeRequest,
+    request: Request,
     admin: AdminCredential = Depends(get_current_admin),
     session: AsyncSession = Depends(get_db),
 ):
+    client_ip = request.client.host if request.client else "unknown"
+    pw_rate_key = f"pw:{admin.id}:{client_ip}"
+    _check_login_rate_limit(pw_rate_key)
+
     current_password = payload.current_password.get_secret_value()
     new_password = payload.new_password.get_secret_value()
 
     if not verify_password(current_password, admin.password_hash):
+        _record_login_failure(pw_rate_key)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect.",
         )
+
+    _clear_login_failures(pw_rate_key)
 
     if current_password == new_password:
         raise HTTPException(

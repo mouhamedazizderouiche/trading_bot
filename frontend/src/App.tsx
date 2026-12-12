@@ -17,6 +17,7 @@ import {
 } from "./soundEffects";
 import PositionsLogsPage from "./PositionsLogsPage";
 import StrategyWorkspace from "./StrategyWorkspace";
+import TradingOverview2026 from "./TradingOverview2026";
 
 type LoginResponse = {
   access_token: string;
@@ -774,6 +775,23 @@ function App() {
     setUsername("");
   }
 
+  useEffect(() => {
+    if (!token) return;
+    const navOrder = ["overview", "market-data", "strategies", "signals", "research", "security"];
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      const idx = Number(event.key) - 1;
+      if (Number.isInteger(idx) && idx >= 0 && idx < navOrder.length) {
+        event.preventDefault();
+        setActiveNav(navOrder[idx]);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [token]);
+
   if (token) {
     const minutes = Math.floor(remainingSeconds / 60);
     const seconds = remainingSeconds % 60;
@@ -792,38 +810,38 @@ function App() {
     const quoteAge = quote ? formatQuoteAge(quote.timestamp, clockNow) : null;
 
     const navItems = [
-      { id: "overview", href: "#overview", icon: "dashboard", label: "Overview" },
-      { id: "market-data", href: "#market-data", icon: "candlestick_chart", label: "Market Terminal" },
-      { id: "strategies", href: "#strategies", icon: "smart_toy", label: "Auto-Trade Bot" },
-      { id: "signals", href: "#signal-history", icon: "work_outline", label: "Positions & Logs" },
-      { id: "research", href: "#ai-research", icon: "receipt_long", label: "Historical Ledgers" },
-      { id: "security", href: "#security", icon: "settings", label: "Security" },
+      { id: "overview", href: "#overview", icon: "dashboard", label: "Overview", shortcut: "1" },
+      { id: "market-data", href: "#market-data", icon: "candlestick_chart", label: "Market Terminal", shortcut: "2" },
+      { id: "strategies", href: "#strategies", icon: "smart_toy", label: "Auto-Trade Bot", shortcut: "3" },
+      { id: "signals", href: "#signal-history", icon: "work_outline", label: "Positions & Logs", shortcut: "4" },
+      { id: "research", href: "#ai-research", icon: "auto_graph", label: "Strategy Studio", shortcut: "5" },
+      { id: "security", href: "#security", icon: "settings", label: "Security", shortcut: "6" },
     ];
 
     const pageTitles: Record<string, { title: string; subtitle: string }> = {
       overview: {
         title: "Dashboard Overview",
-        subtitle: "Trading overview · MT5 XAUUSD market telemetry & registered strategies",
+        subtitle: "Live XAUUSD overview",
       },
       "market-data": {
         title: "Market Terminal",
-        subtitle: "Real-time MT5 XAUUSD quote feed, TradingView chart, filters and zoom",
+        subtitle: "Live chart & tick feed",
       },
       strategies: {
         title: "Auto-Trade Bot",
-        subtitle: "Autonomous MT5 XAUUSD trading sessions (Mode 2) with real-time balance & P&L",
+        subtitle: "MT5 automated sessions",
       },
       signals: {
         title: "Positions & Logs",
-        subtitle: "Recorded read-only strategy signals and evaluation logs",
+        subtitle: "Open trades & history",
       },
       research: {
-        title: "Historical Ledgers",
-        subtitle: "Out-of-sample walk-forward strategy research and ledger audit",
+        title: "Strategy Studio",
+        subtitle: "Explore, build & backtest",
       },
       security: {
-        title: "Integration & Safety",
-        subtitle: "Administrator password management, MT5 feed safety and session controls",
+        title: "Security",
+        subtitle: "Password & session safety",
       },
     };
     const currentHeader = pageTitles[activeNav] ?? pageTitles.overview;
@@ -842,17 +860,17 @@ function App() {
           <div>
             <a className="ov-brand aq-brand" href="/" aria-label="Aurelia Quant home">
               <div className="aq-brand-left">
-                <div className="ov-brand-mark">
+                <div className="ov-brand-mark ov26-brand-mark">
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M4 15L10 4L16 15H13.4L10 9L6.6 15H4Z" fill="#0B1017" />
                     <rect x="8.5" y="12.5" width="3" height="2.5" fill="#0B1017" />
                   </svg>
                 </div>
-                <span className="ov-brand-name">Aurelia Quant</span>
+                <div className="ov26-brand-copy">
+                  <span className="ov-brand-name">Aurelia Quant</span>
+                  <span className="ov26-brand-sub">Trade Smarter. Live Better.</span>
+                </div>
               </div>
-              <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">
-                auto_awesome
-              </span>
             </a>
 
             <nav aria-label="Workspace navigation" className="ov-nav">
@@ -873,6 +891,9 @@ function App() {
                       {item.icon}
                     </span>
                     <span>{item.label}</span>
+                    <kbd className="ui-nav-kbd" aria-hidden="true" title={`Alt+${item.shortcut}`}>
+                      {item.shortcut}
+                    </kbd>
                   </a>
                 );
               })}
@@ -880,40 +901,32 @@ function App() {
           </div>
 
           <div className="ov-sidebar-footer aq-sidebar-footer">
-            <div className="aq-engine-card">
-              <div className="aq-engine-left">
-                <span
-                  className={`material-symbols-outlined ov-icon-18 ${
-                    quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"
-                  }`}
-                  aria-hidden="true"
-                >
-                  sensors
-                </span>
-                <div className="ov-readonly-text">
-                  <span className="aq-engine-label">MT5 QUOTE FEED</span>
-                  <span
-                    className={
-                      quoteAge?.fresh
-                        ? "aq-engine-state ov-text-positive"
-                        : quote
-                          ? "aq-engine-state ov-text-warning"
-                          : "aq-engine-state ov-text-secondary"
-                    }
-                  >
-                    {quoteAge?.fresh
-                      ? streamState === "streaming"
-                        ? "STREAMING · LIVE"
-                        : "LIVE · FRESH"
-                      : quote
-                        ? `STALE · ${quoteAge?.label}`
-                        : quoteState === "loading"
-                          ? "CONNECTING"
-                          : "OFFLINE · NO TICK"}
-                  </span>
-                </div>
+            <div className="ov26-sidebar-quote">
+              <div className="ov26-sq-top">
+                <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
+                <span className="aq-engine-label">MT5 QUOTE FEED</span>
               </div>
-              <span className={`aq-pulse-dot ${quoteAge?.fresh ? "is-live" : "is-stale"}`} />
+              <div className="ov26-sq-pair">XAUUSD</div>
+              <div className="ov26-sq-price">
+                {latestMid !== null ? formatPrice(latestMid) : "—"}
+              </div>
+              <div className={`ov26-sq-sub ${quoteAge?.fresh ? "ov-text-positive" : "ov-text-warning"}`}>
+                {quoteAge?.fresh
+                  ? `▲ LIVE · ${spread !== null ? `±${formatPrice(spread)}` : "MT5"}`
+                  : quote
+                    ? `STALE · ${quoteAge?.label}`
+                    : "OFFLINE"}
+              </div>
+              <svg className="ov26-sq-spark" viewBox="0 0 180 34" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sqGoldGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f5c65c" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#f5c65c" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,28 L24,24 L48,26 L76,18 L104,20 L132,12 L156,14 L180,6 L180,34 L0,34 Z" fill="url(#sqGoldGrad)" />
+                <path d="M0,28 L24,24 L48,26 L76,18 L104,20 L132,12 L156,14 L180,6" fill="none" stroke="#f5c65c" strokeWidth="1.8" />
+              </svg>
             </div>
 
             <div role="status" className="ov-readonly-card">
@@ -928,6 +941,12 @@ function App() {
                 <span className="ov-mono-xs ov-text-secondary" aria-live="off">
                   {minutes}:{String(seconds).padStart(2, "0")} remaining
                 </span>
+                <div className="ui-session-bar" aria-hidden="true">
+                  <div
+                    className="ui-session-bar-fill"
+                    style={{ width: `${Math.min(100, Math.max(0, (remainingSeconds / 900) * 100))}%` }}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -935,21 +954,15 @@ function App() {
 
         {/* MAIN CONTENT AREA */}
         <div className="ov-main-wrap" id="terminal-overview">
-          {/* LAYER: Header (Dashboard Overview + 3 Metric Cards matching mockup) */}
-          <header className="ov-header aq-header">
+          {/* LAYER: Header (2026 Slim Top Bar) */}
+          <header className="ov-header aq-header ov26-topbar">
             <div className="ov-header-left">
               <div className="ov-title-row">
+                <span className="material-symbols-outlined ov26-header-icon" aria-hidden="true">bar_chart</span>
                 <h1 className="ov-page-title">{currentHeader.title}</h1>
-                <span className="ov-pair-chip">XAUUSD</span>
-                <span role="status" className={`aq-live-pill ${quoteAge?.fresh ? "is-live" : ""}`}>
-                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
-                  {quoteAge?.fresh
-                    ? streamState === "streaming"
-                      ? "MT5 STREAMING"
-                      : "MT5 LIVE"
-                    : quote
-                      ? `MT5 STALE · ${quoteAge?.label}`
-                      : "MT5 OFFLINE"}
+                <span className="ov26-demo-pill">
+                  <span className="ov-dot ov-bg-gold" />
+                  DEMO ACCOUNT
                 </span>
               </div>
               <p className="ov-body-md ov-text-secondary">
@@ -957,52 +970,25 @@ function App() {
               </p>
             </div>
 
-            <div className="ov-header-right aq-header-cards">
-              <div className="aq-kpi-card">
-                <div className="aq-kpi-top">
-                  <span className="ov-label-sm">GOLD PRICE (XAUUSD)</span>
-                  <span className={`ov-mono-xs ${quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"}`}>
-                    {quoteAge?.fresh ? "LIVE" : quote ? "STALE" : "—"}
-                  </span>
-                </div>
-                <div className="aq-kpi-val-row">
-                  <span className="aq-kpi-value">
-                    {latestMid !== null ? `$${formatPrice(latestMid)}` : "—"}
-                  </span>
-                  <span className="aq-kpi-delta ov-text-gold">
-                    {spread !== null ? `±${formatPrice(spread)}` : ""}
-                  </span>
-                </div>
+            <div className="ov26-topbar-right">
+              <div className="ov26-conn-chip" role="status">
+                <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
+                <span className="ov-mono-xs ov-text-secondary">Market Connection</span>
+                <span className={`ov26-feed-badge ${quoteAge?.fresh ? "is-live" : "is-stale"}`}>
+                  {quoteAge?.fresh
+                    ? streamState === "streaming"
+                      ? "STREAMING"
+                      : "LIVE FEED"
+                    : quote
+                      ? "STALE FEED"
+                      : "OFFLINE"}
+                </span>
               </div>
 
-              <div className="aq-kpi-card">
-                <div className="aq-kpi-top">
-                  <span className="ov-label-sm">PORTFOLIO ACCOUNTS</span>
-                </div>
-                <div className="aq-kpi-val-row">
-                  <strong className="aq-kpi-value">{accounts.length}</strong>
-                  <span className="aq-kpi-delta ov-text-positive">
-                    {accounts.length > 0 ? accounts.map((a) => a.currency).join(" · ") : "Configured"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="aq-kpi-card">
-                <div className="aq-kpi-top">
-                  <span className="ov-label-sm">REGISTERED STRATEGIES</span>
-                </div>
-                <div className="aq-kpi-val-row">
-                  <span className="aq-kpi-status ov-text-positive">
-                    {strategyState === "ready" ? `${activeStrategies} / ${strategies.length} ACTIVE` : "SYNCING"}
-                  </span>
-                </div>
-                <div className="aq-kpi-dots">
-                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
-                  <span className="ov-mono-xs ov-text-secondary">
-                    {quoteAge?.fresh ? "MT5 feed live" : quote ? "MT5 feed stale" : "MT5 offline"}
-                  </span>
-                </div>
-              </div>
+              <span className="ov26-update-chip">
+                <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">schedule</span>
+                <span>Last Update: {refreshedLabel}</span>
+              </span>
 
               <button
                 type="button"
@@ -1031,276 +1017,34 @@ function App() {
             </div>
           </header>
 
-          {/* PAGE VIEW: OVERVIEW (Aurelia Quant Operations Dashboard) */}
+          {/* PAGE VIEW: OVERVIEW (2026 Aurelia Quant 3D Glass Trading Overview) */}
           {activeNav === "overview" && (
-          <main className="ov-workspace-grid aq-workspace-grid" aria-label="Trading data">
-            {/* LEFT COLUMN: XAUUSD Candlestick Chart + System Telemetry Log */}
-            <div className="ov-col-left">
-              <MarketChart
-                authenticatedFetch={authenticatedFetch}
-                refreshTrigger={chartRefreshNonce}
-                livePrice={latestMid}
-                quoteFresh={Boolean(quoteAge?.fresh)}
-                autoPoll={autoPoll}
-                onTimeframeChange={setActiveTimeframe}
-                onOpenTerminal={() => setActiveNav("market-data")}
-              />
-
-              {/* System Telemetry Log (Observed Backend State Only) */}
-              <article className="ov-panel aq-chat-panel" id="system-telemetry-log">
-                <header className="ov-panel-header">
-                  <div className="ov-title-row">
-                    <h2 className="ov-panel-title">System Telemetry Log</h2>
-                    <span className="ov-badge-muted">
-                      {quoteAge?.fresh ? "MT5 LIVE" : quote ? "MT5 STALE" : "OBSERVED STATE"}
-                    </span>
-                  </div>
-                  <span className="ov-mono-xs ov-text-secondary">Checked {refreshedLabel}</span>
-                </header>
-
-                <div className="aq-log-list" role="log" aria-live="polite">
-                  <div className="aq-log-row">
-                    <span className="aq-log-time">{refreshedLabel}</span>
-                    <span
-                      className={`aq-log-dot ${
-                        quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"
-                      }`}
-                    />
-                    <span className="aq-log-text">
-                      {quote
-                        ? `MT5 (${quote.source.toUpperCase()}) XAUUSD quote: Bid $${formatPrice(quote.bid)} / Ask $${formatPrice(quote.ask)} · Spread ${spread !== null ? `${formatPrice(spread)} pts` : "—"} · ${quoteAge?.fresh ? "FRESH" : `STALE (${quoteAge?.label})`}.`
-                        : quoteState === "unavailable"
-                          ? "MT5 quote feed check returned unavailable."
-                          : "Connected to backend · no stored MT5 XAUUSD tick available."}
-                    </span>
-                  </div>
-                  <div className="aq-log-row">
-                    <span className="aq-log-time">{refreshedLabel}</span>
-                    <span className="aq-log-dot ov-bg-gold" />
-                    <span className="aq-log-text">
-                      {strategyState === "ready"
-                        ? `Strategy Registry: ${strategies.length} registered (${activeStrategies} active) · Overview is read-only (no broker orders submitted from this page).`
-                        : strategyState === "unavailable"
-                          ? "Strategy telemetry check returned unavailable."
-                          : "Syncing registered strategy telemetry..."}
-                    </span>
-                  </div>
-                  <div className="aq-log-row">
-                    <span className="aq-log-time">{refreshedLabel}</span>
-                    <span className="aq-log-dot ov-bg-secondary" />
-                    <span className="aq-log-text">
-                      {accounts.length > 0
-                        ? `Portfolio Accounts: ${accounts.length} configured (${accounts.map((a) => `${a.name} · ${a.currency}`).join(", ")}).`
-                        : "Portfolio Accounts: 0 configured."}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="aq-action-row">
-                  <button
-                    type="button"
-                    className="aq-btn-neutral"
-                    onClick={() => {
-                      setChartRefreshNonce((n) => n + 1);
-                      void loadDashboardData();
-                    }}
-                    disabled={refreshing}
-                  >
-                    {refreshing ? "Refreshing..." : "Refresh Telemetry"}
-                  </button>
-                  <button
-                    type="button"
-                    className="aq-btn-neutral"
-                    onClick={() => setActiveNav("market-data")}
-                  >
-                    Open Market Terminal
-                  </button>
-                  <button
-                    type="button"
-                    className="aq-btn-neutral"
-                    onClick={() => setActiveNav("research")}
-                  >
-                    Manage Strategies
-                  </button>
-                </div>
-              </article>
-            </div>
-
-            {/* RIGHT COLUMN: MT5 Quote Telemetry + Registered Strategies */}
-            <div className="ov-col-right">
-              {/* MT5 Quote Telemetry Card */}
-              <article className="ov-panel aq-telemetry-panel" id="market-data">
-                <header className="ov-panel-header">
-                  <div className="ov-title-row">
-                    <h2 className="ov-panel-title">MT5 Quote Telemetry</h2>
-                  </div>
-                  <span className="ov-badge-muted">
-                    {quote ? quote.source.toUpperCase() : "MT5"}
-                  </span>
-                </header>
-
-                <div className="aq-emerald-hero">
-                  <div className="aq-emerald-top">
-                    <span className="aq-emerald-symbol">
-                      {quoteAge?.fresh
-                        ? "XAUUSD · LIVE QUOTE"
-                        : quote
-                          ? "XAUUSD · STALE QUOTE"
-                          : "XAUUSD · NO QUOTE"}
-                    </span>
-                    <span
-                      className={`ov-mono-xs ${
-                        quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"
-                      }`}
-                    >
-                      {quoteAge?.fresh ? "FRESH" : quote ? `STALE · ${quoteAge?.label}` : "OFFLINE"}
-                    </span>
-                  </div>
-                  <div className="aq-emerald-price">
-                    {latestMid !== null ? `$${formatPrice(latestMid)}` : "—"}
-                    <span className="aq-emerald-sub">
-                      {quoteAge ? ` (${quoteAge.fresh ? "LIVE" : `STALE ${quoteAge.label}`})` : ""}
-                    </span>
-                  </div>
-                </div>
-
-                {quoteState === "loading" && (
-                  <p className="ov-empty-msg">Connecting to live MT5 quote feed...</p>
-                )}
-                {quoteState === "unavailable" && (
-                  <p className="ov-empty-msg ov-text-negative" role="status">
-                    {quoteError || "Market quote unavailable."}
-                  </p>
-                )}
-                {quoteState === "ready" && !quote && (
-                  <p className="ov-empty-msg">No stored XAUUSD quote is available.</p>
-                )}
-
-                <div className="aq-metric-grid">
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Bid Price</span>
-                    <span className="aq-cell-val">{quote ? `$${formatPrice(quote.bid)}` : "—"}</span>
-                  </div>
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Ask Price</span>
-                    <span className="aq-cell-val">{quote ? `$${formatPrice(quote.ask)}` : "—"}</span>
-                  </div>
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Spread</span>
-                    <span className="aq-cell-val">{spread !== null ? `${formatPrice(spread)} pts` : "—"}</span>
-                  </div>
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Timeframe</span>
-                    <span className="aq-cell-val ov-text-gold">{activeTimeframe}</span>
-                  </div>
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Last Tick (UTC)</span>
-                    <span className="aq-cell-val">{quote ? formatTimestamp(quote.timestamp) : "—"}</span>
-                  </div>
-                  <div className="aq-metric-cell">
-                    <span className="aq-cell-label">Execution</span>
-                    <span className="aq-cell-val">Read-Only</span>
-                  </div>
-                </div>
-
-                <div className="aq-action-row">
-                  <button
-                    type="button"
-                    className="aq-btn-danger-outline"
-                    onClick={() => {
-                      setChartRefreshNonce((n) => n + 1);
-                      void loadDashboardData();
-                    }}
-                    disabled={refreshing}
-                  >
-                    {refreshing ? "Syncing MT5..." : "Refresh MT5 Feed"}
-                  </button>
-                  <button
-                    type="button"
-                    className="aq-btn-neutral"
-                    onClick={() => setActiveNav("market-data")}
-                  >
-                    Market Terminal
-                  </button>
-                </div>
-              </article>
-
-              {/* Registered Strategies & Feed Controls */}
-              <article className="ov-panel aq-strategy-panel">
-                <header className="ov-panel-header">
-                  <div className="ov-title-row">
-                    <h2 className="ov-panel-title">Registered Strategies</h2>
-                    <span className="ov-mono-xs ov-text-positive">
-                      · {activeStrategies > 0 ? `${activeStrategies} ACTIVE` : "NONE ACTIVE"}
-                    </span>
-                  </div>
-                  <span className="ov-mono-xs ov-text-secondary">{strategies.length} total</span>
-                </header>
-
-                {strategyState === "loading" && (
-                  <p className="ov-empty-msg">Loading strategies...</p>
-                )}
-                {strategyState === "unavailable" && (
-                  <p className="ov-empty-msg ov-text-negative" role="status">
-                    {strategyError || "Strategy data is currently unavailable."}
-                  </p>
-                )}
-                {strategyState === "ready" && strategies.length === 0 && (
-                  <p className="ov-empty-msg">No strategies have been registered.</p>
-                )}
-                {strategyState === "ready" && strategies.length > 0 && (
-                  <div className="ov-strategy-cards">
-                    {strategies.slice(0, 5).map((strategy) => {
-                      const meta = strategyStatusMeta(strategy.status);
-                      return (
-                        <div key={strategy.id} className="ov-strategy-item">
-                          <div className="ov-list-row-left">
-                            <span className={`ov-dot ${meta.dot}`} />
-                            <span className="ov-body-medium ov-text-primary">
-                              #{strategy.id} · {strategy.name}
-                            </span>
-                          </div>
-                          <span className={`ov-status-tag ${meta.text}`}>{meta.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="ov-divider-list aq-risk-rows">
-                  <div className="ov-list-row">
-                    <span className="ov-body-md ov-text-secondary">Execution Guardrail</span>
-                    <span className="ov-mono-sm ov-text-primary">Demo · Read-Only</span>
-                  </div>
-                  <div className="ov-list-row">
-                    <span className="ov-body-md ov-text-secondary">Configured Accounts</span>
-                    <span className="ov-mono-sm ov-text-primary">{accounts.length} Portfolio</span>
-                  </div>
-                  <div className="ov-list-row">
-                    <span className="ov-body-md ov-text-secondary">Auto-Poll MT5 Feed</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autoPoll}
-                      className={`aq-toggle-pill ${autoPoll ? "is-on" : ""}`}
-                      onClick={() => setAutoPoll((v) => !v)}
-                    >
-                      <span>{autoPoll ? "ON" : "OFF"}</span>
-                      <span className="aq-toggle-knob" />
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="aq-btn-full"
-                  onClick={() => setActiveNav("research")}
-                >
-                  Open Strategy Workspace
-                </button>
-              </article>
-            </div>
-          </main>
+            <TradingOverview2026
+              authenticatedFetch={authenticatedFetch}
+              accounts={accounts}
+              quote={quote}
+              quoteState={quoteState}
+              quoteError={quoteError}
+              quoteAge={quoteAge}
+              latestMid={latestMid}
+              spread={spread}
+              strategies={strategies}
+              strategyState={strategyState}
+              strategyError={strategyError}
+              activeStrategies={activeStrategies}
+              activeTimeframe={activeTimeframe}
+              autoPoll={autoPoll}
+              setAutoPoll={setAutoPoll}
+              refreshing={refreshing}
+              refreshedLabel={refreshedLabel}
+              chartRefreshNonce={chartRefreshNonce}
+              onRefresh={() => {
+                setChartRefreshNonce((n) => n + 1);
+                void loadDashboardData();
+              }}
+              onNavigate={setActiveNav}
+              onTimeframeChange={setActiveTimeframe}
+            />
           )}
 
           {/* PAGE VIEW: MARKET DATA (Professional XAUUSD Market Data Terminal) */}
@@ -1425,51 +1169,78 @@ function App() {
   }
 
   return (
-    <main className="login-layout">
-      <section className="login-visual">
-        <img
-          src="/logo-cover.png"
-          alt=""
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: "0",
-            left: "0",
-            width: "165px",
-            height: "150px",
-            objectFit: "cover",
-            zIndex: 5,
-            pointerEvents: "none"
-          }}
-        />
-        <div className="visual-content">
-          <a className="brand visual-brand" href="/">
-            <span className="brand-mark">X</span>
-            <span>XAU<span className="brand-light">TRADING</span></span>
+    <main className="login-layout login26-layout">
+      <section className="login-visual login26-visual">
+        <div className="login26-orb login26-orb-gold" aria-hidden="true" />
+        <div className="login26-orb login26-orb-emerald" aria-hidden="true" />
+
+        <div className="visual-content login26-content">
+          <a className="ov-brand aq-brand login26-brand" href="/">
+            <div className="aq-brand-left">
+              <div className="ov-brand-mark ov26-brand-mark">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4 15L10 4L16 15H13.4L10 9L6.6 15H4Z" fill="#0B1017" />
+                  <rect x="8.5" y="12.5" width="3" height="2.5" fill="#0B1017" />
+                </svg>
+              </div>
+              <div className="ov26-brand-copy">
+                <span className="ov-brand-name">Aurelia Quant</span>
+                <span className="ov26-brand-sub">Trade Smarter. Live Better.</span>
+              </div>
+            </div>
           </a>
-          <div className="visual-message">
-            <span className="eyebrow">PRECISION · DISCIPLINE · CONTROL</span>
-            <h1>Trade with<br />clarity.</h1>
+
+          <div className="visual-message login26-hero">
+            <span className="ov26-demo-pill">
+              <span className="ov-dot ov-bg-gold" />
+              AURELIA QUANT · 2026
+            </span>
+            <h1>
+              Smart Gold
+              <br />
+              <span className="login26-gold-gradient">Trading.</span>
+            </h1>
             <p>
-              Your private environment for portfolio management,
-              market intelligence and disciplined trading.
+              Live XAUUSD feed, instant backtesting &amp; automated risk control.
             </p>
+
+            {/* Nano Banana 3D Hero Illustration */}
+            <div className="login26-hero-stage" aria-hidden="true">
+              <img
+                src="/hero-gold-vault-3d.jpg"
+                alt=""
+                className="login26-hero-img"
+              />
+              <div className="ui-login-pills login26-hero-pills">
+                <span className="ui-login-pill">MT5 Live</span>
+                <span className="ui-login-pill">Backtester</span>
+                <span className="ui-login-pill">Risk Guard</span>
+              </div>
+            </div>
           </div>
+
           <div className="visual-bottom">
             <span className="visual-line" />
-            <span>PRIVATE TRADING INFRASTRUCTURE</span>
+            <span>PRIVATE XAUUSD TERMINAL</span>
           </div>
         </div>
       </section>
 
-      <section className="login-panel">
-        <div className="login-card">
-          <div className="mobile-brand brand">
-            <span className="brand-mark">X</span>
-            <span>XAU<span className="brand-light">TRADING</span></span>
+      <section className="login-panel login26-panel">
+        <div className="login-card login26-card">
+          <div className="mobile-brand ov-brand aq-brand">
+            <div className="aq-brand-left">
+              <div className="ov-brand-mark ov26-brand-mark">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4 15L10 4L16 15H13.4L10 9L6.6 15H4Z" fill="#0B1017" />
+                  <rect x="8.5" y="12.5" width="3" height="2.5" fill="#0B1017" />
+                </svg>
+              </div>
+              <span className="ov-brand-name">Aurelia Quant</span>
+            </div>
           </div>
           <span className="eyebrow">ADMINISTRATOR ACCESS</span>
-          <h2><span className="login-title-accent">AI</span> Trading</h2>
+          <h2><span className="login-title-accent">Aurelia</span> Quant</h2>
           <p className="login-subtitle">Sign in to your account</p>
           {notice && <div className="success-message" role="status">{notice}</div>}
           <form onSubmit={handleLogin} className="login-form">
@@ -1521,14 +1292,11 @@ function App() {
           </form>
           <div className="security-note">
             <span className="security-icon">◇</span>
-            <span>
-              Your account is protected with advanced
-              security and encryption. Your session expires automatically.
-            </span>
+            <span>Encrypted local session · Auto-expires.</span>
           </div>
         </div>
         <footer className="login-footer">
-          XAU TRADING PLATFORM <span>·</span> PRIVATE INSTALLATION
+          AURELIA QUANT <span>·</span> PRIVATE XAUUSD INSTALLATION
         </footer>
       </section>
     </main>

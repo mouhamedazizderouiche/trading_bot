@@ -118,12 +118,122 @@ type Props = {
 const TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
 const CATEGORIES = ["All", "Reversal", "Trend"];
 
-const PROMPT_EXAMPLES = [
-  "Gold Volume Profile reversal on H4 with 48 bar lookback, 1.4x ATR stop and 2.2R target",
-  "Engulfing Trap on M5 with 12 bar swing low sweep and 1.1x volume confirmation",
-  "EMA 20/50 crossover with RSI 14 and 1.5x ATR stop on H1",
-  "SuperTrend ATR(10) 2.8x multiplier with EMA 80 trend filter on M15",
+const STRATEGY_TEMPLATES: Array<{
+  type: string;
+  label: string;
+  tag: string;
+  timeframe: string;
+  description: string;
+  configuration: Record<string, unknown>;
+}> = [
+  {
+    type: "gold_volume_profile",
+    label: "Gold Volume Profile",
+    tag: "Reversal · H4",
+    timeframe: "H4",
+    description: "VAL/POC/VAH sweep reversal with RSI & ATR stop.",
+    configuration: {
+      type: "gold_volume_profile",
+      lookback_bars: 42,
+      price_bins: 24,
+      value_area_pct: 0.7,
+      rsi_period: 14,
+      rsi_oversold_max: 48,
+      rsi_overbought_min: 52,
+      atr_period: 14,
+      atr_stop_mult: 1.4,
+      risk_reward: 2.2,
+    },
+  },
+  {
+    type: "engulfing_trap",
+    label: "Engulfing Trap",
+    tag: "Reversal · M5",
+    timeframe: "M5",
+    description: "Liquidity sweep + engulfing reversal on volume.",
+    configuration: {
+      type: "engulfing_trap",
+      swing_lookback: 12,
+      volume_lookback: 10,
+      volume_mult: 1.05,
+      atr_period: 14,
+      min_body_atr_ratio: 0.35,
+      atr_stop_mult: 1.3,
+      risk_reward: 2.1,
+    },
+  },
+  {
+    type: "ema_rsi_atr",
+    label: "EMA + RSI + ATR",
+    tag: "Trend · H1",
+    timeframe: "H1",
+    description: "EMA crossover filtered by RSI(14) & ATR stop.",
+    configuration: {
+      type: "ema_rsi_atr",
+      fast_ema: 20,
+      slow_ema: 50,
+      rsi_period: 14,
+      rsi_long_min: 52,
+      rsi_short_max: 48,
+      atr_period: 14,
+      atr_stop_mult: 1.5,
+      risk_reward: 2.0,
+    },
+  },
+  {
+    type: "supertrend_momentum",
+    label: "SuperTrend",
+    tag: "Trend · M15",
+    timeframe: "M15",
+    description: "SuperTrend flips aligned with trend EMA.",
+    configuration: {
+      type: "supertrend_momentum",
+      atr_period: 10,
+      atr_multiplier: 2.8,
+      trend_ema_period: 80,
+      risk_reward: 2.2,
+    },
+  },
+  {
+    type: "moving_average_crossover",
+    label: "SMA Crossover",
+    tag: "Trend · M5",
+    timeframe: "M5",
+    description: "Fast/slow simple moving average crossover.",
+    configuration: {
+      type: "moving_average_crossover",
+      fast_period: 10,
+      slow_period: 30,
+    },
+  },
 ];
+
+const PROMPT_PRESETS = [
+  {
+    label: "Gold Volume Profile (H4)",
+    prompt: "Gold Volume Profile reversal on H4 with 48 bar lookback, 1.4x ATR stop and 2.2R target",
+  },
+  {
+    label: "Engulfing Trap (M5)",
+    prompt: "Engulfing Trap on M5 with 12 bar swing low sweep and 1.1x volume confirmation",
+  },
+  {
+    label: "EMA 20/50 + RSI (H1)",
+    prompt: "EMA 20/50 crossover with RSI 14 and 1.5x ATR stop on H1",
+  },
+  {
+    label: "SuperTrend (M15)",
+    prompt: "SuperTrend ATR(10) 2.8x multiplier with EMA 80 trend filter on M15",
+  },
+];
+
+function cardThumbForSlug(slug: string): string {
+  if (slug.includes("volume-profile")) return "/gold-bars-3d.jpg";
+  if (slug.includes("engulfing")) return "/market-terminal-3d.jpg";
+  if (slug.includes("supertrend")) return "/auto-bot-core-3d.jpg";
+  if (slug.includes("ema-rsi")) return "/ai-strategy-3d.jpg";
+  return "/risk-shield-3d.jpg";
+}
 
 function shortDate(iso: string): string {
   const d = new Date(iso);
@@ -141,13 +251,17 @@ function formatMoney(value: number): string {
 
 function EquitySparkline({
   points,
-  height = 76,
+  height = 84,
+  interactive = false,
 }: {
   points: EquityPoint[];
   height?: number;
+  interactive?: boolean;
 }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
   if (!points || points.length < 2) {
-    return <div className="cs-sparkline-empty">No equity curve points</div>;
+    return <div className="cs-sparkline-empty">No curve data</div>;
   }
 
   const width = 320;
@@ -169,29 +283,63 @@ function EquitySparkline({
   const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${height - pad} L${coords[0].x.toFixed(1)},${height - pad} Z`;
 
   const isPositive = values[values.length - 1] >= values[0];
-  const stroke = isPositive ? "#45b8a5" : "#d96b6b";
-  const fill = isPositive ? "rgba(69, 184, 165, 0.14)" : "rgba(217, 107, 107, 0.14)";
+  const stroke = isPositive ? "#34d399" : "#f87171";
+  const fill = isPositive ? "rgba(52, 211, 153, 0.16)" : "rgba(248, 113, 113, 0.16)";
+  const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
+  const activeCoord = hoverIdx !== null ? coords[hoverIdx] : null;
 
   return (
-    <svg
-      className="cs-sparkline"
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="Equity curve sparkline"
-    >
-      <path d={areaPath} fill={fill} />
-      <path d={linePath} fill="none" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
-    </svg>
+    <div className="cs-chart-wrap">
+      {interactive && activePoint && (
+        <div className="cs-chart-tooltip">
+          <span>{shortDate(activePoint.timestamp)}</span>
+          <strong>
+            ${activePoint.equity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </strong>
+          <span className="is-neg">-{activePoint.drawdown_pct.toFixed(1)}%</span>
+        </div>
+      )}
+      <svg
+        className="cs-sparkline"
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Equity curve sparkline"
+        onMouseMove={(event) => {
+          if (!interactive) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / (rect.width || 1)));
+          setHoverIdx(Math.round(ratio * (points.length - 1)));
+        }}
+        onMouseLeave={() => setHoverIdx(null)}
+      >
+        <path d={areaPath} fill={fill} />
+        <path d={linePath} fill="none" stroke={stroke} strokeWidth="2.1" strokeLinejoin="round" />
+        {interactive && activeCoord && (
+          <>
+            <line
+              x1={activeCoord.x}
+              y1={pad}
+              x2={activeCoord.x}
+              y2={height - pad}
+              stroke="rgba(245, 198, 92, 0.55)"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+            />
+            <circle cx={activeCoord.x} cy={activeCoord.y} r="3.6" fill="#f5c65c" stroke="#070b11" strokeWidth="1.5" />
+          </>
+        )}
+      </svg>
+    </div>
   );
 }
 
 function RulesBreakdown({ rules }: { rules: StrategyRules }) {
-  const sections: Array<{ label: string; items: string[] }> = [
-    { label: "Entries", items: rules.entries },
-    { label: "Exits", items: rules.exits },
-    { label: "Risk & Sizing", items: rules.risk_and_sizing },
-    { label: "Filters", items: rules.filters },
+  const sections: Array<{ label: string; tone: string; items: string[] }> = [
+    { label: "Entries", tone: "is-pos", items: rules.entries },
+    { label: "Exits", tone: "is-gold", items: rules.exits },
+    { label: "Risk & Sizing", tone: "is-blue", items: rules.risk_and_sizing },
+    { label: "Filters", tone: "is-muted", items: rules.filters },
   ];
 
   return (
@@ -218,7 +366,6 @@ export default function StrategyStudio({
   draftTemplate,
   onSelectTemplate,
 }: Props) {
-  // Discovery state
   const [catalog, setCatalog] = useState<DiscoveryItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -227,11 +374,10 @@ export default function StrategyStudio({
   const [timeframeFilter, setTimeframeFilter] = useState("All");
   const [cardViewMode, setCardViewMode] = useState<Record<string, "results" | "rules">>({});
 
-  // Builder & Backtest state
-  const [prompt, setPrompt] = useState(PROMPT_EXAMPLES[0]);
+  const [prompt, setPrompt] = useState(PROMPT_PRESETS[0].prompt);
   const [builderName, setBuilderName] = useState("Gold Volume Profile (H4)");
   const [builderDescription, setBuilderDescription] = useState(
-    "Rolling Volume Profile (VAL/POC/VAH) liquidity sweep reversal with RSI confirmation and ATR stop."
+    "Rolling Volume Profile (VAL/POC/VAH) liquidity sweep reversal with RSI filter & ATR stop.",
   );
   const [builderTimeframe, setBuilderTimeframe] = useState("H4");
   const [builderConfig, setBuilderConfig] = useState<Record<string, unknown>>({
@@ -249,7 +395,6 @@ export default function StrategyStudio({
   const [builderRules, setBuilderRules] = useState<StrategyRules | null>(null);
   const [assumptions, setAssumptions] = useState<string[]>([]);
 
-  // Backtest options
   const [initialEquity, setInitialEquity] = useState("10000");
   const [riskPct, setRiskPct] = useState("1.0");
   const [spreadDollars, setSpreadDollars] = useState("0.25");
@@ -258,6 +403,7 @@ export default function StrategyStudio({
   const [backtestResult, setBacktestResult] = useState<BacktestResult | null>(null);
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [copiedJson, setCopiedJson] = useState(false);
   const [studioError, setStudioError] = useState("");
   const [studioNotice, setStudioNotice] = useState("");
 
@@ -293,7 +439,7 @@ export default function StrategyStudio({
     setBuilderRules(draftTemplate.rules);
     setBacktestResult(null);
     setStudioError("");
-    setStudioNotice(`Loaded "${draftTemplate.name}" into Builder. Run backtest or save to Vault.`);
+    setStudioNotice(`Loaded "${draftTemplate.name}" — ready to backtest.`);
   }, [draftTemplate]);
 
   const filteredCatalog = useMemo(() => {
@@ -309,7 +455,6 @@ export default function StrategyStudio({
       return (
         item.name.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
-        item.creator.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         item.timeframe.toLowerCase().includes(q)
       );
@@ -340,7 +485,7 @@ export default function StrategyStudio({
       setBuilderRules(parsed.rules);
       setAssumptions(parsed.assumptions || []);
       setBacktestResult(null);
-      setStudioNotice(`Extracted structured rules for "${parsed.name}".`);
+      setStudioNotice(`Rules ready for "${parsed.name}".`);
     } catch (err) {
       setStudioError(err instanceof Error ? err.message : "Could not parse prompt.");
     } finally {
@@ -377,8 +522,8 @@ export default function StrategyStudio({
       setBuilderRules(result.rules);
       setStudioNotice(
         result.data_mode === "database"
-          ? `Backtest completed on ${result.candles_evaluated} local MT5 candles.`
-          : `Backtest completed on ${result.candles_evaluated} XAUUSD benchmark candles (no local ${builderTimeframe} candles found for source "${dataSource}").`
+          ? `Tested on ${result.candles_evaluated} local MT5 candles.`
+          : `Tested on ${result.candles_evaluated} XAUUSD benchmark candles.`,
       );
     } catch (err) {
       setStudioError(err instanceof Error ? err.message : "Backtest failed.");
@@ -411,27 +556,24 @@ export default function StrategyStudio({
       }
       const created = (await createRes.json()) as { id: number };
 
-      const versionRes = await authenticatedFetch(
-        `/api/v1/strategies/${created.id}/versions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            instrument: "XAUUSD",
-            timeframe,
-            configuration,
-          }),
-        }
-      );
+      const versionRes = await authenticatedFetch(`/api/v1/strategies/${created.id}/versions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instrument: "XAUUSD",
+          timeframe,
+          configuration,
+        }),
+      });
       if (!versionRes.ok) {
         const body = await versionRes.json().catch(() => ({}));
         throw new Error(body.detail || `Could not create version (HTTP ${versionRes.status}).`);
       }
 
-      setStudioNotice(`Saved "${name}" (v1) to Strategy Vault.`);
+      setStudioNotice(`Saved "${name}" (v1) to Vault.`);
       await onSavedToVault(created.id);
     } catch (err) {
-      setStudioError(err instanceof Error ? err.message : "Could not save strategy to Vault.");
+      setStudioError(err instanceof Error ? err.message : "Could not save strategy.");
     } finally {
       setBusyAction(null);
     }
@@ -448,13 +590,13 @@ export default function StrategyStudio({
 
   if (mode === "discovery") {
     return (
-      <div className="cs-discovery">
-        <div className="cs-discovery-toolbar">
+      <div className="cs-discovery studio26-discovery">
+        <div className="cs-discovery-toolbar studio26-toolbar">
           <div className="cs-search-wrap">
             <input
               type="search"
               className="cs-search-input"
-              placeholder="Search XAUUSD strategies, indicators, or creators..."
+              placeholder="Search XAUUSD strategies..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search Discovery strategies"
@@ -479,11 +621,13 @@ export default function StrategyStudio({
               onChange={(e) => setTimeframeFilter(e.target.value)}
               aria-label="Filter by timeframe"
             >
-              <option value="All">All timeframes</option>
+              <option value="All">All TFs</option>
               {TIMEFRAMES.map((tf) => (
                 <option key={tf} value={tf}>{tf}</option>
               ))}
             </select>
+
+            <span className="ov26-muted-xs">{filteredCatalog.length} models</span>
           </div>
         </div>
 
@@ -492,25 +636,35 @@ export default function StrategyStudio({
         {studioNotice && <div className="success-message" role="status">{studioNotice}</div>}
 
         {catalogLoading ? (
-          <p className="panel-message">Loading XAUUSD Discovery library...</p>
+          <p className="panel-message">Loading XAUUSD strategies...</p>
         ) : filteredCatalog.length === 0 ? (
-          <p className="panel-message">No Discovery strategies match the current filters.</p>
+          <p className="panel-message">No strategies match your filter.</p>
         ) : (
           <div className="cs-discovery-grid">
             {filteredCatalog.map((item) => {
               const view = cardViewMode[item.slug] ?? "results";
               const m = item.benchmark_metrics;
               return (
-                <article key={item.slug} className="cs-card">
+                <article key={item.slug} className="cs-card studio26-card">
                   <div className="cs-card-header">
-                    <div>
-                      <div className="cs-card-title-row">
-                        <h3>{item.name}</h3>
-                        <span className="cs-badge-tag">{item.instrument} · {item.timeframe}</span>
+                    <div className="studio26-card-id">
+                      <img
+                        src={cardThumbForSlug(item.slug)}
+                        alt=""
+                        className="studio26-card-3d"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <div className="cs-card-title-row">
+                          <h3>{item.name}</h3>
+                          <span className="cs-badge-tag">
+                            {item.instrument} · {item.timeframe}
+                          </span>
+                        </div>
+                        <span className="cs-card-meta">
+                          {item.category} · v{item.version} · Backtested
+                        </span>
                       </div>
-                      <span className="cs-card-meta">
-                        {item.category} · {item.creator} · v{item.version}
-                      </span>
                     </div>
 
                     <div className="cs-card-toggle">
@@ -539,7 +693,7 @@ export default function StrategyStudio({
                     <div className="cs-card-results">
                       <div className="cs-metric-row">
                         <div>
-                          <span className="cs-metric-label">Realized P&amp;L</span>
+                          <span className="cs-metric-label">Profit</span>
                           <strong className={m.realized_pnl >= 0 ? "is-pos" : "is-neg"}>
                             {formatMoney(m.realized_pnl)}
                           </strong>
@@ -549,7 +703,7 @@ export default function StrategyStudio({
                           <strong>{m.win_rate_pct.toFixed(1)}%</strong>
                         </div>
                         <div>
-                          <span className="cs-metric-label">Profit Factor</span>
+                          <span className="cs-metric-label">PF</span>
                           <strong>{m.profit_factor.toFixed(2)}</strong>
                         </div>
                         <div>
@@ -558,11 +712,18 @@ export default function StrategyStudio({
                         </div>
                       </div>
 
-                      <EquitySparkline points={item.benchmark_equity_curve} />
+                      <EquitySparkline points={item.benchmark_equity_curve} interactive />
+
+                      <div className="cs-wl-bar" title={`Win rate ${m.win_rate_pct.toFixed(1)}%`}>
+                        <div
+                          className="cs-wl-bar-win"
+                          style={{ width: `${Math.min(100, Math.max(0, m.win_rate_pct))}%` }}
+                        />
+                      </div>
 
                       <div className="cs-sparkline-dates">
                         <span>{shortDate(m.start_timestamp)}</span>
-                        <span className="cs-sample-pill">Benchmark Sample · Max DD {m.max_drawdown_pct.toFixed(1)}%</span>
+                        <span className="cs-sample-pill">Max DD -{m.max_drawdown_pct.toFixed(1)}%</span>
                         <span>{shortDate(m.end_timestamp)}</span>
                       </div>
                     </div>
@@ -588,7 +749,7 @@ export default function StrategyStudio({
                         onSwitchToBuilder();
                       }}
                     >
-                      Open in Builder
+                      Test in Builder
                     </button>
                     <button
                       type="button"
@@ -615,54 +776,80 @@ export default function StrategyStudio({
     );
   }
 
-  // BUILD & BACKTEST MODE
+  // BUILD & BACKTEST LAB
   const numericEntries = Object.entries(builderConfig).filter(
     ([key, val]) => key !== "type" && typeof val === "number",
   ) as Array<[string, number]>;
 
   return (
-    <div className="cs-builder">
+    <div className="cs-builder studio26-builder">
       {studioError && <div className="error-message" role="alert">{studioError}</div>}
       {studioNotice && <div className="success-message" role="status">{studioNotice}</div>}
 
-      <form className="cs-prompt-panel" onSubmit={handleParsePrompt}>
-        <div className="cs-prompt-head">
+      <form className="cs-prompt-panel studio26-prompt" onSubmit={handleParsePrompt}>
+        <div className="studio26-prompt-head">
+          <img src="/ai-strategy-3d.jpg" alt="" className="ov26-head-3d-thumb" aria-hidden="true" />
           <div>
-            <span className="eyebrow">PLAIN-ENGLISH RULE EXTRACTOR</span>
-            <h3>Describe a XAUUSD strategy to extract deterministic rules</h3>
+            <span className="eyebrow">1. PICK A STRATEGY TYPE OR DESCRIBE YOUR IDEA</span>
+            <h3>Create New XAUUSD Strategy</h3>
           </div>
+        </div>
+
+        <div className="studio26-type-grid" role="group" aria-label="Strategy type templates">
+          {STRATEGY_TEMPLATES.map((tpl) => {
+            const isSelected = builderConfig.type === tpl.type;
+            return (
+              <button
+                key={tpl.type}
+                type="button"
+                className={`studio26-type-btn ${isSelected ? "is-active" : ""}`}
+                onClick={() => {
+                  setBuilderName(`My ${tpl.label} (${tpl.timeframe})`);
+                  setBuilderDescription(tpl.description);
+                  setBuilderTimeframe(tpl.timeframe);
+                  setBuilderConfig({ ...tpl.configuration });
+                  setBuilderRules(null);
+                  setBacktestResult(null);
+                  setStudioNotice(`Selected ${tpl.label} template — customize below or run backtest.`);
+                }}
+              >
+                <strong>{tpl.label}</strong>
+                <span>{tpl.tag}</span>
+              </button>
+            );
+          })}
         </div>
 
         <textarea
           className="cs-prompt-input"
-          rows={3}
+          rows={2}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Example: Gold Volume Profile reversal on H4 with 48 bar lookback, 1.4x ATR stop and 2.2R target"
+          placeholder="Or type your own idea: e.g. Engulfing trap on M15 with 14 bar swing and 2.5R target"
           disabled={busyAction !== null}
         />
 
-        <div className="cs-example-chips">
-          {PROMPT_EXAMPLES.map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              className="cs-chip"
-              onClick={() => setPrompt(ex)}
-              disabled={busyAction !== null}
-            >
-              {ex.slice(0, 44)}...
-            </button>
-          ))}
-        </div>
+        <div className="studio26-prompt-foot">
+          <div className="cs-example-chips">
+            {PROMPT_PRESETS.map((ex) => (
+              <button
+                key={ex.label}
+                type="button"
+                className="cs-chip"
+                onClick={() => setPrompt(ex.prompt)}
+                disabled={busyAction !== null}
+              >
+                {ex.label}
+              </button>
+            ))}
+          </div>
 
-        <div className="cs-prompt-actions">
           <button
             type="submit"
             className="login-button"
             disabled={busyAction !== null || !prompt.trim()}
           >
-            {busyAction === "parse" ? "Extracting rules..." : "Extract Structured Rules"}
+            {busyAction === "parse" ? "Extracting..." : "Extract Structured Rules"}
           </button>
         </div>
       </form>
@@ -671,7 +858,7 @@ export default function StrategyStudio({
         <section className="cs-panel">
           <div className="cs-panel-head">
             <div>
-              <span className="eyebrow">EDITABLE RULE PARAMETERS</span>
+              <span className="eyebrow">2. PARAMETERS</span>
               <h3>{builderName}</h3>
             </div>
             <span className="cs-badge-tag">
@@ -681,7 +868,7 @@ export default function StrategyStudio({
 
           <div className="cs-param-grid">
             <label>
-              Strategy Name
+              Name
               <input
                 value={builderName}
                 onChange={(e) => setBuilderName(e.target.value)}
@@ -698,6 +885,15 @@ export default function StrategyStudio({
                   <option key={tf} value={tf}>{tf}</option>
                 ))}
               </select>
+            </label>
+            <label style={{ gridColumn: "1 / -1" }}>
+              Notes / Description
+              <input
+                value={builderDescription}
+                onChange={(e) => setBuilderDescription(e.target.value)}
+                maxLength={300}
+                placeholder="Short note about this strategy..."
+              />
             </label>
             {numericEntries.map(([key, val]) => {
               const isInt =
@@ -724,7 +920,7 @@ export default function StrategyStudio({
 
           {assumptions.length > 0 && (
             <div className="cs-assumptions">
-              <span className="cs-rule-title">Assumptions</span>
+              <span className="cs-rule-title">Notes</span>
               <ul>
                 {assumptions.map((a, i) => (
                   <li key={i}>{a}</li>
@@ -739,14 +935,15 @@ export default function StrategyStudio({
         <section className="cs-panel">
           <div className="cs-panel-head">
             <div>
-              <span className="eyebrow">DETERMINISTIC BACKTEST ENGINE</span>
-              <h3>Costs, Sizing &amp; Replay</h3>
+              <span className="eyebrow">3. BACKTEST LAB</span>
+              <h3>Replay &amp; Metrics</h3>
             </div>
+            <img src="/market-terminal-3d.jpg" alt="" className="ov26-head-3d-thumb" aria-hidden="true" />
           </div>
 
           <div className="cs-param-grid">
             <label>
-              Initial Equity ($)
+              Equity ($)
               <input
                 type="number"
                 min="500"
@@ -789,7 +986,7 @@ export default function StrategyStudio({
               />
             </label>
             <label>
-              Candle Source
+              Source
               <input
                 value={dataSource}
                 onChange={(e) => setDataSource(e.target.value)}
@@ -805,7 +1002,7 @@ export default function StrategyStudio({
               disabled={busyAction !== null}
               onClick={() => void handleRunBacktest()}
             >
-              {busyAction === "backtest" ? "Running backtest..." : "Run Deterministic Backtest"}
+              {busyAction === "backtest" ? "Running..." : "Run Deterministic Backtest"}
             </button>
             <button
               type="button"
@@ -820,7 +1017,18 @@ export default function StrategyStudio({
                 )
               }
             >
-              {busyAction === "save" ? "Saving..." : "Save Version to Vault"}
+              {busyAction === "save" ? "Saving..." : "Save to Vault"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(JSON.stringify(builderConfig, null, 2));
+                setCopiedJson(true);
+                window.setTimeout(() => setCopiedJson(false), 1800);
+              }}
+            >
+              {copiedJson ? "Copied!" : "Copy JSON"}
             </button>
           </div>
 
@@ -828,8 +1036,7 @@ export default function StrategyStudio({
             <div className="cs-bt-results">
               <div className="cs-bt-banner">
                 <span>
-                  {backtestResult.instrument} · {backtestResult.timeframe} ·{" "}
-                  {backtestResult.candles_evaluated} candles
+                  {backtestResult.instrument} · {backtestResult.timeframe} · {backtestResult.candles_evaluated} bars
                 </span>
                 <span className="cs-sample-pill">
                   {backtestResult.data_mode === "database"
@@ -840,13 +1047,13 @@ export default function StrategyStudio({
 
               <div className="cs-kpi-grid">
                 <div className="cs-kpi">
-                  <span>Realized P&amp;L</span>
+                  <span>Profit</span>
                   <strong className={backtestResult.metrics.realized_pnl >= 0 ? "is-pos" : "is-neg"}>
                     {formatMoney(backtestResult.metrics.realized_pnl)}
                   </strong>
                 </div>
                 <div className="cs-kpi">
-                  <span>Net Return</span>
+                  <span>Return</span>
                   <strong className={backtestResult.metrics.net_return_pct >= 0 ? "is-pos" : "is-neg"}>
                     {backtestResult.metrics.net_return_pct >= 0 ? "+" : ""}
                     {backtestResult.metrics.net_return_pct.toFixed(2)}%
@@ -857,11 +1064,11 @@ export default function StrategyStudio({
                   <strong>{backtestResult.metrics.win_rate_pct.toFixed(1)}%</strong>
                 </div>
                 <div className="cs-kpi">
-                  <span>Profit Factor</span>
+                  <span>PF</span>
                   <strong>{backtestResult.metrics.profit_factor.toFixed(2)}</strong>
                 </div>
                 <div className="cs-kpi">
-                  <span>Max Drawdown</span>
+                  <span>Max DD</span>
                   <strong className="is-neg">-{backtestResult.metrics.max_drawdown_pct.toFixed(2)}%</strong>
                 </div>
                 <div className="cs-kpi">
@@ -872,11 +1079,11 @@ export default function StrategyStudio({
                 </div>
               </div>
 
-              <EquitySparkline points={backtestResult.equity_curve} height={110} />
+              <EquitySparkline points={backtestResult.equity_curve} height={116} interactive />
 
               {backtestResult.trades.length > 0 && (
                 <div className="cs-trades-wrap">
-                  <h4>Recent Backtest Trades ({backtestResult.trades.length})</h4>
+                  <h4>Recent Trades ({backtestResult.trades.length})</h4>
                   <div className="cs-trades-table-scroll">
                     <table className="cs-trades-table">
                       <thead>
@@ -884,10 +1091,10 @@ export default function StrategyStudio({
                           <th>Side</th>
                           <th>Entry</th>
                           <th>Exit</th>
-                          <th>Size (oz)</th>
+                          <th>Size</th>
                           <th>Net P&amp;L</th>
                           <th>R</th>
-                          <th>Exit Reason</th>
+                          <th>Exit</th>
                         </tr>
                       </thead>
                       <tbody>

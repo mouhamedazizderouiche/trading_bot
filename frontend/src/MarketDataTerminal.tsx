@@ -194,6 +194,7 @@ export default function MarketDataTerminal({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => readSoundEnabled());
   const [showAnalysisPanel, setShowAnalysisPanel] = useState(true);
+  const [deskTab, setDeskTab] = useState<"analysis" | "stats" | "candles">("analysis");
   const [priceFlash, setPriceFlash] = useState<"up" | "down" | null>(null);
   const prevBidRef = useRef<number | null>(null);
 
@@ -439,31 +440,53 @@ export default function MarketDataTerminal({
 
     const chart = createChart(container, {
       layout: {
-        background: { type: ColorType.Solid, color: "#0B1017" },
-        textColor: "#8C9AA8",
-        fontFamily: '"IBM Plex Mono", monospace',
+        background: {
+          type: ColorType.VerticalGradient,
+          topColor: "#0b1220",
+          bottomColor: "#05080f",
+        },
+        textColor: "#8fa1b5",
+        fontFamily: '"JetBrains Mono", "IBM Plex Mono", monospace',
         fontSize: 11,
       },
+      watermark: {
+        visible: true,
+        fontSize: 44,
+        horzAlign: "center",
+        vertAlign: "center",
+        color: "rgba(245, 198, 92, 0.045)",
+        text: `XAUUSD · ${activeSpec.label}`,
+      },
       grid: {
-        vertLines: { color: "rgba(38, 52, 67, 0.55)", style: LineStyle.Dotted },
-        horzLines: { color: "rgba(38, 52, 67, 0.55)", style: LineStyle.Dotted },
+        vertLines: { color: "rgba(148, 163, 184, 0.06)", style: LineStyle.Dotted },
+        horzLines: { color: "rgba(148, 163, 184, 0.06)", style: LineStyle.Dotted },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: "#D6B15E", width: 1, style: LineStyle.Dashed },
-        horzLine: { color: "#D6B15E", width: 1, style: LineStyle.Dashed },
+        vertLine: {
+          color: "rgba(245, 198, 92, 0.7)",
+          width: 1,
+          style: LineStyle.Dashed,
+          labelBackgroundColor: "#d49c37",
+        },
+        horzLine: {
+          color: "rgba(245, 198, 92, 0.7)",
+          width: 1,
+          style: LineStyle.Dashed,
+          labelBackgroundColor: "#d49c37",
+        },
       },
       rightPriceScale: {
-        borderColor: "#263443",
-        scaleMargins: { top: 0.08, bottom: indicators.volume ? 0.22 : 0.08 },
+        borderColor: "rgba(245, 198, 92, 0.14)",
+        scaleMargins: { top: 0.12, bottom: indicators.volume ? 0.22 : 0.08 },
       },
       timeScale: {
-        borderColor: "#263443",
+        borderColor: "rgba(245, 198, 92, 0.14)",
         timeVisible: true,
         secondsVisible: false,
       },
       width: container.clientWidth,
-      height: 460,
+      height: 540,
     });
     chartApiRef.current = chart;
 
@@ -471,12 +494,12 @@ export default function MarketDataTerminal({
     let mainSeries: ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area">;
     if (chartType === "candlestick") {
       mainSeries = chart.addCandlestickSeries({
-        upColor: "#45B8A5",
-        downColor: "#D96B6B",
-        borderUpColor: "#45B8A5",
-        borderDownColor: "#D96B6B",
-        wickUpColor: "#45B8A5",
-        wickDownColor: "#D96B6B",
+        upColor: "#2dd4bf",
+        downColor: "#fb7185",
+        borderUpColor: "#34d399",
+        borderDownColor: "#f87171",
+        wickUpColor: "#34d399",
+        wickDownColor: "#fb7185",
       });
       mainSeries.setData(
         visibleCandles.map((c) => ({
@@ -502,15 +525,15 @@ export default function MarketDataTerminal({
         })),
       );
     } else if (chartType === "line") {
-      mainSeries = chart.addLineSeries({ color: "#D6B15E", lineWidth: 2 });
+      mainSeries = chart.addLineSeries({ color: "#f5c65c", lineWidth: 2 });
       mainSeries.setData(
         visibleCandles.map((c) => ({ time: c.timeSec as UTCTimestamp, value: c.close })),
       );
     } else {
       mainSeries = chart.addAreaSeries({
-        lineColor: "#D6B15E",
-        topColor: "rgba(214, 177, 94, 0.28)",
-        bottomColor: "rgba(214, 177, 94, 0.02)",
+        lineColor: "#f5c65c",
+        topColor: "rgba(245, 198, 92, 0.36)",
+        bottomColor: "rgba(245, 198, 92, 0.01)",
         lineWidth: 2,
       });
       mainSeries.setData(
@@ -847,18 +870,17 @@ export default function MarketDataTerminal({
       <section className="ov-panel mdt-header-bar mdt-glass-header" aria-label="XAUUSD live market bar">
         <div className="mdt-header-left">
           <div className="ov-title-row">
+            <img src="/market-terminal-3d.jpg" alt="" className="mdt26-prism-img" aria-hidden="true" />
             <span className="mdt-symbol">XAUUSD</span>
-            <span className="ov-pair-chip">
-              {activeSpec.label} · {activeSpec.kind === "native" ? "Native" : `Aggregated (${activeSpec.nativeValue})`}
-            </span>
-            <span className={`ov-badge-muted ${quoteAge?.fresh ? "ov-text-positive" : "ov-text-warning"}`}>
+            <span className="ov26-demo-pill">{activeSpec.label}</span>
+            <span className={`ov26-feed-badge ${quoteAge?.fresh ? "is-live" : "is-stale"}`}>
               {quoteAge?.fresh
-                ? `LIVE MT5 · ${quoteAge.label}`
+                ? `LIVE · ${quoteAge.label}`
                 : isWeekendClosed
-                  ? "MARKET CLOSED · WEEKEND"
+                  ? "WEEKEND"
                   : quoteAge
-                    ? `STALE MT5 · ${quoteAge.label}`
-                    : "MT5 OFFLINE"}
+                    ? `STALE · ${quoteAge.label}`
+                    : "OFFLINE"}
             </span>
           </div>
           <div className="mdt-quote-strip">
@@ -980,7 +1002,29 @@ export default function MarketDataTerminal({
         </div>
       </section>
 
-      {/* B. CHART TOOLBAR (Timeframes, Chart Types, Range, Session, Zoom, Indicators, Drawings, Replay) */}
+      {/* A2. LIVE QUOTE 4-CARD STRIP */}
+      <div className="mdt26-quote-cards">
+        <div className={`mdt26-qcard ${priceFlash === "up" ? "mdt-flash-up" : priceFlash === "down" ? "mdt-flash-down" : ""}`}>
+          <span>BID</span>
+          <strong className="is-pos">{fmtPrice(quote?.bid)}</strong>
+        </div>
+        <div className={`mdt26-qcard ${priceFlash === "up" ? "mdt-flash-up" : priceFlash === "down" ? "mdt-flash-down" : ""}`}>
+          <span>ASK</span>
+          <strong className="is-gold">{fmtPrice(quote?.ask)}</strong>
+        </div>
+        <div className="mdt26-qcard">
+          <span>SPREAD</span>
+          <strong>{spread !== null ? `${spread.toFixed(2)} pts` : "—"}</strong>
+        </div>
+        <div className="mdt26-qcard">
+          <span>PERIOD</span>
+          <strong className={stats && stats.periodChange >= 0 ? "is-pos" : "is-neg"}>
+            {stats ? `${stats.periodChange >= 0 ? "+" : ""}${stats.periodChangePct.toFixed(2)}%` : "—"}
+          </strong>
+        </div>
+      </div>
+
+      {/* B. CHART TOOLBAR (Timeframes, Chart Types, Quick Overlays, Zoom, Replay) */}
       <section className="ov-panel mdt-toolbar" aria-label="Chart controls">
         {/* Row 1: Timeframes + Chart Type + Zoom */}
         <div className="mdt-toolbar-row">
@@ -1106,14 +1150,55 @@ export default function MarketDataTerminal({
           <div className="mdt-filter-group">
             <button
               type="button"
+              className={`ov-tf-btn ${indicators.sma ? "active" : ""}`}
+              onClick={() => setIndicators({ ...indicators, sma: !indicators.sma })}
+              title="Toggle SMA overlay"
+            >
+              SMA
+            </button>
+            <button
+              type="button"
+              className={`ov-tf-btn ${indicators.ema ? "active" : ""}`}
+              onClick={() => setIndicators({ ...indicators, ema: !indicators.ema })}
+              title="Toggle EMA overlay"
+            >
+              EMA
+            </button>
+            <button
+              type="button"
+              className={`ov-tf-btn ${indicators.vwap ? "active" : ""}`}
+              onClick={() => setIndicators({ ...indicators, vwap: !indicators.vwap })}
+              title="Toggle VWAP overlay"
+            >
+              VWAP
+            </button>
+            <button
+              type="button"
+              className={`ov-tf-btn ${indicators.bb ? "active" : ""}`}
+              onClick={() => setIndicators({ ...indicators, bb: !indicators.bb })}
+              title="Toggle Bollinger Bands"
+            >
+              BB
+            </button>
+            <button
+              type="button"
+              className={`ov-tf-btn ${indicators.volume ? "active" : ""}`}
+              onClick={() => setIndicators({ ...indicators, volume: !indicators.volume })}
+              title="Toggle Volume histogram"
+            >
+              Vol
+            </button>
+
+            <button
+              type="button"
               className={`ov-sma-btn ${showIndicatorsMenu ? "active" : ""}`}
               onClick={() => {
                 setShowIndicatorsMenu((v) => !v);
                 setShowDrawingsMenu(false);
               }}
             >
-              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">show_chart</span>
-              <span>Indicators</span>
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">tune</span>
+              <span>Settings</span>
             </button>
 
             <button
@@ -1304,30 +1389,32 @@ export default function MarketDataTerminal({
         )}
       </section>
 
-      {/* C. INTERACTIVE CHART + CANDLE INSPECTION HUD */}
-      <section className="ov-panel mdt-chart-card">
-        <div className="mdt-hud">
+      {/* C. INTERACTIVE PRO CHART + FLOATING GLASS OHLCV HUD */}
+      <section className="ov-panel mdt-chart-card mdt26-chart-frame">
+        <div className="mdt26-floating-hud">
           {displayCandle ? (
             <>
-              <span className="ov-mono-xs ov-text-secondary">{fmtUtc(displayCandle.timestamp)}</span>
-              <span className="ov-mono-xs">O <strong>{displayCandle.open.toFixed(2)}</strong></span>
-              <span className="ov-mono-xs">H <strong>{displayCandle.high.toFixed(2)}</strong></span>
-              <span className="ov-mono-xs">L <strong>{displayCandle.low.toFixed(2)}</strong></span>
-              <span className="ov-mono-xs">C <strong>{displayCandle.close.toFixed(2)}</strong></span>
-              <span className="ov-mono-xs">
-                Range <strong>{(displayCandle.high - displayCandle.low).toFixed(2)}</strong>
-              </span>
-              <span className="ov-mono-xs">Vol <strong>{displayCandle.volume}</strong></span>
+              <span className="mdt26-hud-time">{fmtUtc(displayCandle.timestamp)}</span>
+              <span className="mdt26-hud-item">O <strong>{displayCandle.open.toFixed(2)}</strong></span>
+              <span className="mdt26-hud-item">H <strong className="is-pos">{displayCandle.high.toFixed(2)}</strong></span>
+              <span className="mdt26-hud-item">L <strong className="is-neg">{displayCandle.low.toFixed(2)}</strong></span>
+              <span className="mdt26-hud-item">C <strong>{displayCandle.close.toFixed(2)}</strong></span>
+              <span className="mdt26-hud-item">Vol <strong>{displayCandle.volume}</strong></span>
               <span
-                className={`ov-mono-xs ${
-                  displayCandle.close >= displayCandle.open ? "ov-text-positive" : "ov-text-negative"
+                className={`bot26-mini-pill ${
+                  displayCandle.close >= displayCandle.open ? "is-ok" : "is-warn"
                 }`}
+                style={{ marginLeft: 0 }}
               >
-                {displayCandle.close >= displayCandle.open ? "▲ Bullish" : "▼ Bearish"}
+                {displayCandle.close >= displayCandle.open ? "▲" : "▼"} {(displayCandle.high - displayCandle.low).toFixed(2)}
               </span>
+              {indicators.sma && <span className="mdt26-legend-dot is-gold">SMA({indicators.smaPeriod})</span>}
+              {indicators.ema && <span className="mdt26-legend-dot is-blue">EMA({indicators.emaPeriod})</span>}
+              {indicators.vwap && <span className="mdt26-legend-dot is-purple">VWAP</span>}
+              {indicators.bb && <span className="mdt26-legend-dot is-muted">BB({indicators.bbPeriod})</span>}
             </>
           ) : (
-            <span className="ov-mono-xs ov-text-secondary">Hover a candle to inspect OHLCV</span>
+            <span className="ov-mono-xs ov-text-secondary">Hover candle to inspect OHLCV</span>
           )}
         </div>
 
@@ -1370,18 +1457,44 @@ export default function MarketDataTerminal({
         )}
       </section>
 
-      {/* C2. CLIENT-SIDE TECHNICAL INDICATORS PANEL (RESEARCH ONLY) */}
-      {showAnalysisPanel && analysis && (
-        <section
-          className="ov-panel mdt-analysis-card"
-          aria-label="Technical Indicators Summary"
-        >
-          <header className="ov-panel-header">
-            <div className="ov-title-row">
-              <span className="material-symbols-outlined ov-icon-20 ov-text-gold" aria-hidden="true">
-                auto_awesome
-              </span>
-              <h2 className="ov-panel-title">Technical Indicators Summary (Research Only) · XAUUSD {activeSpec.label}</h2>
+      {/* C2. ORGANIZED 3-TAB INSTITUTIONAL DESK (Analysis · Stats & Quality · Candles) */}
+      <section className="ov26-glass-card mdt26-desk-shell" aria-label="Market analytics desk">
+        <div className="mdt26-desk-bar">
+          <div className="cs-subnav" role="tablist" aria-label="Terminal analytics views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deskTab === "analysis"}
+              className={`cs-subnav-btn ${deskTab === "analysis" ? "is-active" : ""}`}
+              onClick={() => {
+                setDeskTab("analysis");
+                setShowAnalysisPanel(true);
+              }}
+            >
+              Analysis
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deskTab === "stats"}
+              className={`cs-subnav-btn ${deskTab === "stats" ? "is-active" : ""}`}
+              onClick={() => setDeskTab("stats")}
+            >
+              Stats &amp; Quality
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deskTab === "candles"}
+              className={`cs-subnav-btn ${deskTab === "candles" ? "is-active" : ""}`}
+              onClick={() => setDeskTab("candles")}
+            >
+              Candles ({filteredTableCandles.length})
+            </button>
+          </div>
+
+          {analysis && (
+            <div className="mdt26-desk-meta">
               <span
                 className={`mdt-bias-badge ${
                   analysis.bias === "Bullish"
@@ -1391,36 +1504,27 @@ export default function MarketDataTerminal({
                       : "is-neutral"
                 }`}
               >
-                {analysis.bias.toUpperCase()} ({analysis.score > 0 ? "+" : ""}{analysis.score}/100)
+                {analysis.bias.toUpperCase()} {analysis.score > 0 ? "+" : ""}{analysis.score}
               </span>
-            </div>
-
-            <div className="mdt-analysis-actions">
               <button
                 type="button"
                 className="ov-sma-btn active"
                 onClick={handlePlotSupportResistance}
-                title="Plot auto Support (S1), Pivot, and Resistance (R1) levels on the chart"
+                title="Plot Support (S1), Pivot, and Resistance (R1) on chart"
               >
-                <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">horizontal_rule</span>
-                <span>Plot S/R on Chart</span>
-              </button>
-              <button
-                type="button"
-                className="ov-tf-btn"
-                onClick={() => setShowAnalysisPanel(false)}
-                aria-label="Hide analysis panel"
-              >
-                Hide
+                Plot S/R
               </button>
             </div>
-          </header>
+          )}
+        </div>
 
+      {deskTab === "analysis" && showAnalysisPanel && analysis && (
+        <div className="mdt26-desk-body" aria-label="Technical Indicators Summary">
           {/* Bias Gauge Meter */}
           <div className="mdt-bias-meter">
             <div className="mdt-bias-scale">
               <span className="ov-mono-xs ov-text-negative">Bearish (-100)</span>
-              <span className="ov-mono-xs ov-text-secondary">Neutral (0)</span>
+              <span className="ov-mono-xs ov-text-secondary">Neutral</span>
               <span className="ov-mono-xs ov-text-positive">Bullish (+100)</span>
             </div>
             <div className="mdt-bias-track">
@@ -1431,12 +1535,10 @@ export default function MarketDataTerminal({
             </div>
           </div>
 
-          <p className="mdt-analysis-summary">{analysis.summary}</p>
-
           {/* Key Technical Readouts + Pivot Support/Resistance */}
           <div className="mdt-analysis-grid">
             <div className="mdt-analysis-box">
-              <span className="ov-label-sm">TREND REGIME</span>
+              <span className="ov-label-sm">TREND</span>
               <strong
                 className={
                   analysis.trendRegime === "Uptrend"
@@ -1449,39 +1551,39 @@ export default function MarketDataTerminal({
                 {analysis.trendRegime}
               </strong>
               <span className="ov-mono-xs ov-text-secondary">
-                EMA20: {analysis.ema20 ? analysis.ema20.toFixed(2) : "—"} · EMA50: {analysis.ema50 ? analysis.ema50.toFixed(2) : "—"}
+                EMA20 {analysis.ema20 ? analysis.ema20.toFixed(2) : "—"} · EMA50 {analysis.ema50 ? analysis.ema50.toFixed(2) : "—"}
               </span>
             </div>
 
             <div className="mdt-analysis-box">
-              <span className="ov-label-sm">MOMENTUM (RSI / MACD)</span>
+              <span className="ov-label-sm">MOMENTUM</span>
               <strong className="ov-text-primary">
-                RSI {analysis.rsi14 !== null ? analysis.rsi14.toFixed(1) : "—"} ({analysis.rsiState})
+                RSI {analysis.rsi14 !== null ? analysis.rsi14.toFixed(1) : "—"} · {analysis.rsiState}
               </strong>
               <span className="ov-mono-xs ov-text-secondary">
-                MACD Hist: {analysis.macdHistogram !== null ? `${analysis.macdHistogram >= 0 ? "+" : ""}${analysis.macdHistogram.toFixed(2)}` : "—"}
+                MACD {analysis.macdHistogram !== null ? `${analysis.macdHistogram >= 0 ? "+" : ""}${analysis.macdHistogram.toFixed(2)}` : "—"}
               </span>
             </div>
 
             <div className="mdt-analysis-box">
-              <span className="ov-label-sm">VOLATILITY (ATR 14)</span>
+              <span className="ov-label-sm">VOLATILITY</span>
               <strong className="ov-text-gold">
-                {analysis.volatilityRegime} ({analysis.atr14 !== null ? `${analysis.atr14.toFixed(2)} pts` : "—"})
+                {analysis.volatilityRegime} · {analysis.atr14 !== null ? `${analysis.atr14.toFixed(2)}` : "—"}
               </strong>
               <span className="ov-mono-xs ov-text-secondary">
-                {analysis.atrPct !== null ? `${analysis.atrPct.toFixed(3)}% of spot price` : "—"}
+                {analysis.atrPct !== null ? `${analysis.atrPct.toFixed(3)}% ATR` : "—"}
               </span>
             </div>
 
             <div className="mdt-analysis-box">
-              <span className="ov-label-sm">KEY PIVOT LEVELS</span>
+              <span className="ov-label-sm">KEY PIVOTS</span>
               <div className="mdt-sr-pills">
                 <span className="mdt-sr-chip is-res">R1 {analysis.resistance1.toFixed(2)}</span>
                 <span className="mdt-sr-chip is-piv">P {analysis.pivot.toFixed(2)}</span>
                 <span className="mdt-sr-chip is-sup">S1 {analysis.support1.toFixed(2)}</span>
               </div>
               <span className="ov-mono-xs ov-text-secondary">
-                R2: {analysis.resistance2.toFixed(2)} · S2: {analysis.support2.toFixed(2)}
+                R2 {analysis.resistance2.toFixed(2)} · S2 {analysis.support2.toFixed(2)}
               </span>
             </div>
           </div>
@@ -1502,56 +1604,49 @@ export default function MarketDataTerminal({
                 <strong>{sig.value}</strong>
               </span>
             ))}
-            <span className="ov-mono-xs ov-text-secondary">Technical Analysis · Research Only</span>
           </div>
-        </section>
+        </div>
       )}
 
-      {/* D. SECONDARY RESEARCH PANELS: Data Integrity + Market Statistics */}
+      {/* D. STATS & INTEGRITY TAB */}
+      {deskTab === "stats" && (
       <div className="mdt-info-grid">
         <article className="ov-panel">
           <header className="ov-panel-header">
             <div className="ov-title-row">
-              <h2 className="ov-panel-title">Data Quality &amp; Integrity</h2>
+              <img src="/risk-shield-3d.jpg" alt="" className="ov26-head-3d-thumb" aria-hidden="true" />
+              <h2 className="ov-panel-title">Data Quality</h2>
               <span className="ov-badge-muted">
-                {integrity.missingIntervals > 0 || integrity.invalidOhlc > 0 ? "GAPS DETECTED" : "VERIFIED"}
+                {integrity.missingIntervals > 0 || integrity.invalidOhlc > 0 ? "GAPS" : "VERIFIED"}
               </span>
             </div>
-            <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">fact_check</span>
           </header>
 
           {(integrity.missingIntervals > 0 || integrity.invalidOhlc > 0) && (
             <p className="mdt-warning-box" role="status">
-              Incomplete series detected ({integrity.missingIntervals} missing intervals,{" "}
-              {integrity.invalidOhlc} invalid OHLC). Gaps are preserved — never fabricated.
+              {integrity.missingIntervals} missing intervals · {integrity.invalidOhlc} invalid OHLC.
             </p>
           )}
 
           <div className="ov-divider-list">
             <div className="ov-list-row">
-              <span className="ov-body-md ov-text-secondary">Earliest loaded candle</span>
+              <span className="ov-body-md ov-text-secondary">Earliest</span>
               <span className="ov-mono-xs ov-text-primary">{fmtUtc(integrity.earliest)}</span>
             </div>
             <div className="ov-list-row">
-              <span className="ov-body-md ov-text-secondary">Latest loaded candle</span>
+              <span className="ov-body-md ov-text-secondary">Latest</span>
               <span className="ov-mono-xs ov-text-primary">{fmtUtc(integrity.latest)}</span>
             </div>
             <div className="ov-list-row">
-              <span className="ov-body-md ov-text-secondary">Loaded / Total stored</span>
+              <span className="ov-body-md ov-text-secondary">Loaded / Stored</span>
               <span className="ov-mono-sm ov-text-positive">
                 {integrity.loadedCount} / {activeSourceMeta?.candle_count ?? 0}
               </span>
             </div>
             <div className="ov-list-row">
-              <span className="ov-body-md ov-text-secondary">Missing candle intervals</span>
+              <span className="ov-body-md ov-text-secondary">Missing Intervals</span>
               <span className={`ov-mono-sm ${integrity.missingIntervals > 0 ? "ov-text-warning" : "ov-text-positive"}`}>
                 {integrity.missingIntervals}
-              </span>
-            </div>
-            <div className="ov-list-row">
-              <span className="ov-body-md ov-text-secondary">Duplicates / Invalid OHLC</span>
-              <span className="ov-mono-sm ov-text-secondary">
-                {integrity.duplicateTimestamps} / {integrity.invalidOhlc}
               </span>
             </div>
           </div>
@@ -1560,70 +1655,67 @@ export default function MarketDataTerminal({
         <article className="ov-panel">
           <header className="ov-panel-header">
             <div className="ov-title-row">
-              <h2 className="ov-panel-title">Market Statistics</h2>
+              <img src="/gold-bars-3d.jpg" alt="" className="ov26-head-3d-thumb" aria-hidden="true" />
+              <h2 className="ov-panel-title">Market Stats</h2>
               <span className="ov-badge-muted">N = {stats?.sampleSize ?? 0}</span>
             </div>
-            <span className="material-symbols-outlined ov-icon-18 ov-text-gold" aria-hidden="true">query_stats</span>
           </header>
 
           {!stats ? (
-            <p className="ov-empty-msg">Load stored candles to compute real statistics.</p>
+            <p className="ov-empty-msg">No candles loaded.</p>
           ) : (
             <div className="ov-divider-list">
               <div className="ov-list-row">
-                <span className="ov-body-md ov-text-secondary">Avg / Max candle range</span>
+                <span className="ov-body-md ov-text-secondary">Avg / Max Range</span>
                 <span className="ov-mono-sm ov-text-primary">
                   {stats.avgRange.toFixed(2)} / {stats.maxRange.toFixed(2)} pts
                 </span>
               </div>
               <div className="ov-list-row">
-                <span className="ov-body-md ov-text-secondary">Bullish / Bearish bars</span>
+                <span className="ov-body-md ov-text-secondary">Bull / Bear</span>
                 <span className="ov-mono-sm ov-text-primary">
                   <span className="ov-text-positive">{stats.bullishCount}</span> /{" "}
-                  <span className="ov-text-negative">{stats.bearishCount}</span> ({stats.bullishPct.toFixed(1)}% up)
+                  <span className="ov-text-negative">{stats.bearishCount}</span> ({stats.bullishPct.toFixed(1)}%)
                 </span>
               </div>
+              <div className="cs-wl-bar" style={{ margin: "6px 0" }}>
+                <div className="cs-wl-bar-win" style={{ width: `${stats.bullishPct}%` }} />
+              </div>
               <div className="ov-list-row">
-                <span className="ov-body-md ov-text-secondary">Historical volatility (σ)</span>
+                <span className="ov-body-md ov-text-secondary">Volatility (σ)</span>
                 <span className="ov-mono-sm ov-text-primary">{stats.volatilityPct.toFixed(3)}%</span>
               </div>
               <div className="ov-list-row">
-                <span className="ov-body-md ov-text-secondary">Calculated RSI(14) / ATR(14)</span>
+                <span className="ov-body-md ov-text-secondary">RSI(14) / ATR(14)</span>
                 <span className="ov-mono-sm ov-text-gold">
                   {stats.rsi14 !== null ? stats.rsi14.toFixed(1) : "—"} /{" "}
                   {stats.atr14 !== null ? stats.atr14.toFixed(2) : "—"}
                 </span>
               </div>
-              <div className="ov-list-row">
-                <span className="ov-body-md ov-text-secondary">Avg tick volume</span>
-                <span className="ov-mono-sm ov-text-secondary">{Math.round(stats.avgVolume)}</span>
-              </div>
             </div>
           )}
         </article>
       </div>
+      )}
 
-      {/* E. HISTORICAL CANDLE EXPLORER (Searchable + Paginated + Click-to-Jump) */}
-      <article className="ov-panel">
-        <header className="ov-panel-header">
-          <div className="ov-title-row">
-            <h2 className="ov-panel-title">Historical Candle Records</h2>
-            <span className="ov-badge-muted">{filteredTableCandles.length} BARS</span>
-          </div>
+      {/* E. CANDLES TAB */}
+      {deskTab === "candles" && (
+      <div className="mdt26-desk-body">
+        <div className="mdt26-candles-head">
+          <input
+            type="search"
+            aria-label="Filter candles by UTC timestamp"
+            placeholder="Filter UTC date/time..."
+            className="mdt-input"
+            value={tableSearch}
+            onChange={(e) => {
+              setTableSearch(e.target.value);
+              setTablePage(1);
+            }}
+          />
           <div className="mdt-filter-group">
-            <input
-              type="search"
-              aria-label="Filter candles by UTC timestamp"
-              placeholder="Filter UTC date/time (e.g. 2026-12-02 05:)"
-              className="mdt-input"
-              value={tableSearch}
-              onChange={(e) => {
-                setTableSearch(e.target.value);
-                setTablePage(1);
-              }}
-            />
             <span className="ov-mono-xs ov-text-secondary">
-              Page {tablePage} / {totalPages}
+              {tablePage} / {totalPages}
             </span>
             <button
               type="button"
@@ -1642,23 +1734,23 @@ export default function MarketDataTerminal({
               Next
             </button>
           </div>
-        </header>
+        </div>
 
         {pagedCandles.length === 0 ? (
-          <p className="ov-empty-msg">No historical candles to display.</p>
+          <p className="ov-empty-msg">No candles to display.</p>
         ) : (
           <div className="mdt-table-wrap">
             <table className="mdt-table">
               <thead>
                 <tr>
-                  <th>Timestamp (UTC)</th>
+                  <th>UTC Time</th>
                   <th>Open</th>
                   <th>High</th>
                   <th>Low</th>
                   <th>Close</th>
                   <th>Range</th>
-                  <th>Volume</th>
-                  <th>Source</th>
+                  <th>Vol</th>
+                  <th>Src</th>
                 </tr>
               </thead>
               <tbody>
@@ -1688,7 +1780,9 @@ export default function MarketDataTerminal({
             </table>
           </div>
         )}
-      </article>
+      </div>
+      )}
+      </section>
     </div>
   );
 }

@@ -1,5 +1,9 @@
+import asyncio
+from collections import deque
+import time
+
 from app.api.dependencies import get_current_admin
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.strategy.schemas import (
@@ -109,11 +113,33 @@ async def parse_strategy_prompt_endpoint(payload: StrategyParseRequest):
     return parse_prompt_to_strategy(payload.prompt)
 
 
+_BACKTEST_RATE_WINDOW_SEC = 60.0
+_BACKTEST_MAX_RUNS = 20
+_BACKTEST_RUNS_BY_IP: dict[str, deque[float]] = {}
+
+
+def _check_backtest_rate_limit(client_ip: str) -> None:
+    now_m = time.monotonic()
+    q = _BACKTEST_RUNS_BY_IP.setdefault(client_ip, deque())
+    while q and (now_m - q[0]) > _BACKTEST_RATE_WINDOW_SEC:
+        q.popleft()
+    if len(q) >= _BACKTEST_MAX_RUNS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Backtest rate limit reached (max 20/min). Please wait a moment.",
+        )
+    q.append(now_m)
+
+
 @router.post("/studio/backtest")
 async def run_studio_backtest_endpoint(
     payload: StrategyBacktestRequest,
+    request: Request,
     session: AsyncSession = Depends(get_db),
 ):
+    client_ip = request.client.host if request.client else "unknown"
+    _check_backtest_rate_limit(client_ip)
+
     instrument = payload.instrument.strip().upper()
     timeframe = payload.timeframe.strip().upper()
 
@@ -163,7 +189,8 @@ async def run_studio_backtest_endpoint(
     )
 
     try:
-        return run_deterministic_backtest(
+        return await asyncio.to_thread(
+            run_deterministic_backtest,
             configuration=payload.configuration,
             candles=candles,
             instrument=instrument,

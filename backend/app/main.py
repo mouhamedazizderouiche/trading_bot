@@ -3,7 +3,9 @@ from contextlib import asynccontextmanager
 import logging
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.accounts import router as accounts_router
@@ -21,6 +23,20 @@ from app.infrastructure.database.session import AsyncSessionLocal, check_databas
 logger = logging.getLogger("xau.session_worker")
 IS_PRODUCTION = os.getenv("APP_ENV", "development").strip().lower() == "production"
 SESSION_TICK_SECONDS = float(os.getenv("SESSION_TICK_SECONDS", "2"))
+MAX_REQUEST_BODY_BYTES = 1_048_576  # 1 MiB cap
+
+_DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+]
+_EXTRA_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
+ALLOWED_CORS_ORIGINS = list(dict.fromkeys(_DEFAULT_CORS_ORIGINS + _EXTRA_ORIGINS))
 
 
 async def _autonomous_session_worker() -> None:
@@ -63,6 +79,43 @@ app = FastAPI(
     openapi_url=None if IS_PRODUCTION else "/openapi.json",
     lifespan=lifespan,
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-MT5-Bridge-Token"],
+)
+
+
+@app.middleware("http")
+async def security_headers_and_limits_middleware(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request payload too large (max 1 MB)."},
+                )
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Invalid Content-Length header."},
+            )
+
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    if request.url.path.startswith("/api/v1/auth/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 app.include_router(auth_router)
 app.include_router(accounts_router)

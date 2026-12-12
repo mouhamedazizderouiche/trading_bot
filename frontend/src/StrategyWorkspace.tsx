@@ -142,7 +142,7 @@ export default function StrategyWorkspace({
   authenticatedFetch,
   onStrategiesChanged,
 }: Props) {
-  const [workspaceTab, setWorkspaceTab] = useState<"vault" | "discovery" | "builder">("vault");
+  const [workspaceTab, setWorkspaceTab] = useState<"vault" | "discovery" | "builder">("discovery");
   const [draftTemplate, setDraftTemplate] = useState<{
     name: string;
     description: string;
@@ -492,24 +492,23 @@ export default function StrategyWorkspace({
 
   return (
     <section className="strategy-workspace aurelia-strategy-panel" id="strategy-lab" aria-label="Strategy workspace">
-      <div className="strategy-workspace-heading">
-        <div>
-          <span className="eyebrow">RESEARCH CONFIGURATION</span>
-          <h2>Strategy workspace</h2>
-          <p>Create strategies, manage versions and inspect stored signals.</p>
+      <div className="strategy-workspace-heading studio26-hero">
+        <div className="ov26-studio-title">
+          <img src="/ai-strategy-3d.jpg" alt="" className="ov26-studio-3d-thumb" aria-hidden="true" />
+          <div>
+            <div className="bot26-title-line">
+              <h2>Strategy Studio</h2>
+              <span className="ov26-demo-pill">XAUUSD · 2026</span>
+              <span className="bot26-mini-pill is-ok" style={{ marginLeft: 0 }}>
+                {strategies.length} in Vault
+              </span>
+            </div>
+            <p>Explore backtested Gold strategies, build rules &amp; run instant replays.</p>
+          </div>
         </div>
 
         <div className="strategy-workspace-actions">
           <div className="cs-subnav" role="tablist" aria-label="Strategy studio views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workspaceTab === "vault"}
-              className={`cs-subnav-btn ${workspaceTab === "vault" ? "is-active" : ""}`}
-              onClick={() => setWorkspaceTab("vault")}
-            >
-              Vault
-            </button>
             <button
               type="button"
               role="tab"
@@ -528,7 +527,27 @@ export default function StrategyWorkspace({
             >
               Build &amp; Backtest
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "vault"}
+              className={`cs-subnav-btn ${workspaceTab === "vault" ? "is-active" : ""}`}
+              onClick={() => setWorkspaceTab("vault")}
+            >
+              My Vault ({strategies.length})
+            </button>
           </div>
+          <button
+            type="button"
+            className="login-button"
+            onClick={() => {
+              setWorkspaceTab("builder");
+              setError("");
+              setNotice("");
+            }}
+          >
+            + New Strategy
+          </button>
           <button
             type="button"
             className="secondary-button"
@@ -537,19 +556,6 @@ export default function StrategyWorkspace({
           >
             Refresh
           </button>
-          {workspaceTab === "vault" && (
-            <button
-              type="button"
-              className="login-button"
-              onClick={() => {
-                setShowCreateForm((value) => !value);
-                setError("");
-                setNotice("");
-              }}
-            >
-              {showCreateForm ? "Cancel" : "New strategy"}
-            </button>
-          )}
         </div>
       </div>
 
@@ -902,7 +908,7 @@ export default function StrategyWorkspace({
       )}
 
       <p className="strategy-workspace-disclaimer">
-        Research and configuration only. No broker orders are submitted by this workspace.
+        Demo &amp; research workspace only.
       </p>
     </section>
   );
