@@ -74,9 +74,11 @@ def assess_portfolio_risk(
     """
     Assess projected account risk without accessing a database or executing trades.
 
-    Every existing position must provide a verified risk amount in the
-    account currency. Missing or unverified position risk must be handled
-    by the caller as an error, not silently omitted.
+    Every existing position must provide a verified estimated risk amount in the
+    account currency. Zero calculated risk (for example, a breakeven or
+    profit-locked stop) is accepted by the portfolio check, but never means the
+    position is "safe" — gaps, slippage, execution failures, and unverified
+    broker-side SL remain possible and must be tracked separately.
     """
 
     if not isinstance(policy, AggregateRiskPolicy):
@@ -156,9 +158,9 @@ def assess_portfolio_risk(
 
             _require_decimal("position risk_amount", position.risk_amount)
 
-            if position.risk_amount <= Decimal("0"):
+            if position.risk_amount < Decimal("0"):
                 raise PortfolioRiskError(
-                    "Existing position risk must be greater than zero"
+                    "Existing position risk cannot be negative"
                 )
 
             current_open_risk += position.risk_amount

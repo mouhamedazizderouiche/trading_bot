@@ -25,6 +25,24 @@ from app.domains.strategy.services import (
     get_strategy_signal_history,
 )
 from app.infrastructure.database.session import get_db
+from app.domains.market_data.repositories import list_latest_candles
+from app.domains.strategy.schemas.strategy import (
+    StrategyBacktestRequest,
+    StrategyParseRequest,
+)
+from app.domains.strategy.services.backtest_engine import (
+    BacktestOptions,
+    run_deterministic_backtest,
+)
+from app.domains.strategy.services.configuration import (
+    StrategyConfigurationError,
+    required_candles_for_configuration,
+)
+from app.domains.strategy.services.discovery_catalog import (
+    generate_xauusd_benchmark_candles,
+    get_discovery_catalog,
+)
+from app.domains.strategy.services.rule_parser import parse_prompt_to_strategy
 from app.domains.strategy.services.signal_evaluator import StrategyEvaluationError
 from app.domains.strategy.services.s3e_live_evaluator import evaluate_s3e_live
 from app.domains.strategy.services.paper_trading import (
@@ -64,58 +82,132 @@ async def get_s3e_live_evaluation_endpoint(
     return await evaluate_s3e_live(session, instrument="XAUUSD", source=source)
 
 
-@router.get("/paper/portfolio")
-async def get_paper_portfolio_endpoint(
-    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
-    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
+@router.get("/discovery")
+async def get_discovery_strategies_endpoint(
+    q: str | None = Query(default=None, max_length=100),
+    category: str | None = Query(default=None, max_length=32),
+    timeframe: str | None = Query(default=None, max_length=16),
+):
+    items = get_discovery_catalog()
+    if q:
+        needle = q.strip().lower()
+        items = [
+            item
+            for item in items
+            if needle in item["name"].lower()
+            or needle in item["description"].lower()
+            or needle in item["instrument"].lower()
+            or needle in item["category"].lower()
+            or needle in item["creator"].lower()
+        ]
+    if category and category.lower() != "all":
+        cat = category.strip().lower()
+        items = [item for item in items if item["category"].lower() == cat]
+    if timeframe and timeframe.lower() != "all":
+        tf = timeframe.strip().upper()
+        items = [item for item in items if item["timeframe"].upper() == tf]
+    return items
+
+
+@router.post("/studio/parse")
+async def parse_strategy_prompt_endpoint(payload: StrategyParseRequest):
+    return parse_prompt_to_strategy(payload.prompt)
+
+
+@router.post("/studio/backtest")
+async def run_studio_backtest_endpoint(
+    payload: StrategyBacktestRequest,
     session: AsyncSession = Depends(get_db),
 ):
-    return await get_paper_portfolio(session, starting_capital=starting_capital, risk_pct=risk_pct)
+    instrument = payload.instrument.strip().upper()
+    timeframe = payload.timeframe.strip().upper()
+
+    try:
+        needed = required_candles_for_configuration(payload.configuration) + 5
+    except StrategyConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    db_candles = await list_latest_candles(
+        session,
+        instrument=instrument,
+        timeframe=timeframe,
+        source=payload.source,
+        limit=max(payload.candle_limit, needed),
+    )
+
+    if len(db_candles) >= needed:
+        candles = db_candles
+        data_mode = "database"
+        used_source = payload.source
+    elif payload.use_benchmark_fallback:
+        candles = generate_xauusd_benchmark_candles(
+            timeframe=timeframe,
+            count=max(payload.candle_limit, needed + 120, 360),
+            seed=42,
+        )
+        data_mode = "benchmark_sample"
+        used_source = "xau_benchmark"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                f"Insufficient stored candles for {instrument} {timeframe} "
+                f"from source '{payload.source}': need {needed}, found {len(db_candles)}."
+            ),
+        )
+
+    options = BacktestOptions(
+        initial_equity=payload.initial_equity,
+        risk_per_trade_pct=payload.risk_per_trade_pct,
+        spread_dollars=payload.spread_dollars,
+        commission_per_oz=payload.commission_per_oz,
+        slippage_dollars=payload.slippage_dollars,
+    )
+
+    try:
+        return run_deterministic_backtest(
+            configuration=payload.configuration,
+            candles=candles,
+            instrument=instrument,
+            timeframe=timeframe,
+            options=options,
+            data_mode=data_mode,
+            source=used_source,
+        )
+    except (StrategyConfigurationError, StrategyEvaluationError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+_RETIRED_PAPER_DETAIL = (
+    "Legacy paper_trades endpoints were retired in Baseline v1.1. "
+    "Use Mode 2 MT5 Demo sessions (/api/v1/sessions/*) instead."
+)
+
+
+@router.get("/paper/portfolio")
+async def get_paper_portfolio_endpoint():
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_RETIRED_PAPER_DETAIL)
 
 
 @router.post("/paper/step")
-async def step_paper_engine_endpoint(
-    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
-    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
-    session: AsyncSession = Depends(get_db),
-):
-    async with session.begin():
-        return await step_paper_engine(
-            session,
-            starting_capital=starting_capital,
-            risk_pct=risk_pct,
-            allow_manual_entry=False,
-        )
+async def step_paper_engine_endpoint():
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_RETIRED_PAPER_DETAIL)
 
 
 @router.post("/paper/simulate-open")
-async def simulate_open_paper_trade_endpoint(
-    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
-    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
-    session: AsyncSession = Depends(get_db),
-):
-    async with session.begin():
-        return await step_paper_engine(
-            session,
-            starting_capital=starting_capital,
-            risk_pct=risk_pct,
-            allow_manual_entry=True,
-        )
+async def simulate_open_paper_trade_endpoint():
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_RETIRED_PAPER_DETAIL)
 
 
 @router.post("/paper/close")
-async def close_paper_trade_endpoint(
-    starting_capital: float = Query(default=10000.0, ge=100.0, le=10_000_000.0),
-    risk_pct: float = Query(default=1.0, ge=0.1, le=5.0),
-    session: AsyncSession = Depends(get_db),
-):
-    async with session.begin():
-        return await close_open_paper_trade(
-            session,
-            starting_capital=starting_capital,
-            risk_pct=risk_pct,
-            reason="manual_close",
-        )
+async def close_paper_trade_endpoint():
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_RETIRED_PAPER_DETAIL)
 
 
 @router.post(

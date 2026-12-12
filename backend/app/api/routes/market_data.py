@@ -1,7 +1,10 @@
-﻿from datetime import datetime
+﻿import asyncio
+from datetime import datetime
+import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_admin
@@ -16,6 +19,9 @@ from app.domains.market_data.repositories.quote_repository import (
 from app.domains.market_data.schemas import (
     MarketCandleRead,
     MarketQuoteRead,
+)
+from app.domains.market_data.services.live_stream import (
+    market_stream_broadcaster,
 )
 from app.infrastructure.database.session import get_db
 
@@ -148,4 +154,58 @@ async def get_latest_market_quote(
         session,
         instrument=instrument,
         source=source,
+    )
+
+
+@router.get("/stream")
+async def stream_market_data(
+    request: Request,
+    instrument: Annotated[
+        str,
+        Query(min_length=3, max_length=20, pattern=r"^[A-Z0-9_]+$"),
+    ] = "XAUUSD",
+    source: Annotated[
+        str,
+        Query(min_length=1, max_length=64, pattern=r"^\S+$"),
+    ] = "mt5",
+    session: AsyncSession = Depends(get_db),
+):
+    """Server-Sent Events (SSE) live stream of real MT5 quotes and completed candles."""
+    initial_quote = await get_latest_quote(
+        session,
+        instrument=instrument,
+        source=source,
+    )
+    initial_payload = (
+        MarketQuoteRead.model_validate(initial_quote).model_dump(mode="json")
+        if initial_quote is not None
+        else None
+    )
+
+    async def event_generator():
+        yield "retry: 2000\n\n"
+        if initial_payload is not None:
+            yield f"event: quote\ndata: {json.dumps(initial_payload)}\n\n"
+
+        async with market_stream_broadcaster.subscribe(
+            instrument=instrument,
+            source=source,
+        ) as queue:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"event: {event.event_type}\ndata: {json.dumps(event.payload)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

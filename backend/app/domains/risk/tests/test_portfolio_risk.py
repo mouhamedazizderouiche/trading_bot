@@ -168,9 +168,20 @@ class PortfolioRiskTests(unittest.TestCase):
         with self.assertRaises(PortfolioRiskError):
             self.assess(existing_positions=positions)
 
-    def test_rejects_non_positive_position_risk(self):
+    def test_accepts_zero_position_risk_without_raising(self):
         positions = [
-            OpenPositionRisk("position-1", "USD", Decimal("0"))
+            OpenPositionRisk("position-1", "USD", Decimal("0")),
+            OpenPositionRisk("position-2", "USD", Decimal("40")),
+        ]
+
+        result = self.assess(existing_positions=positions)
+        self.assertEqual(result.decision, PortfolioRiskDecision.APPROVED)
+        self.assertEqual(result.current_open_risk, Decimal("40"))
+        self.assertEqual(result.projected_total_risk, Decimal("50"))
+
+    def test_rejects_negative_position_risk(self):
+        positions = [
+            OpenPositionRisk("position-1", "USD", Decimal("-1"))
         ]
 
         with self.assertRaises(PortfolioRiskError):

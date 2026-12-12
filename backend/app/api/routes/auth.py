@@ -1,6 +1,8 @@
+from collections import defaultdict, deque
 from datetime import datetime, timezone
+import time
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +33,31 @@ router = APIRouter(
 )
 
 
+_LOGIN_RATE_WINDOW_SEC = 60.0
+_LOGIN_MAX_FAILURES = 10
+_LOGIN_FAILURES_BY_IP: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _check_login_rate_limit(client_ip: str) -> None:
+    now_m = time.monotonic()
+    q = _LOGIN_FAILURES_BY_IP[client_ip]
+    while q and (now_m - q[0]) > _LOGIN_RATE_WINDOW_SEC:
+        q.popleft()
+    if len(q) >= _LOGIN_MAX_FAILURES:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please wait 60 seconds and try again.",
+        )
+
+
+def _record_login_failure(client_ip: str) -> None:
+    _LOGIN_FAILURES_BY_IP[client_ip].append(time.monotonic())
+
+
+def _clear_login_failures(client_ip: str) -> None:
+    _LOGIN_FAILURES_BY_IP.pop(client_ip, None)
+
+
 def _invalid_login() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -42,14 +69,18 @@ def _invalid_login() -> HTTPException:
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     session: AsyncSession = Depends(get_db),
 ):
+    client_ip = request.client.host if request.client else "unknown"
+    _check_login_rate_limit(client_ip)
     password = payload.password.get_secret_value()
 
     try:
         username = normalize_username(payload.username)
     except ValueError:
         verify_unknown_user_password(password)
+        _record_login_failure(client_ip)
         raise _invalid_login()
 
     result = await session.execute(
@@ -62,11 +93,14 @@ async def login(
 
     if admin is None:
         verify_unknown_user_password(password)
+        _record_login_failure(client_ip)
         raise _invalid_login()
 
     if not verify_password(password, admin.password_hash):
+        _record_login_failure(client_ip)
         raise _invalid_login()
 
+    _clear_login_failures(client_ip)
     token, expires_in = create_access_token(
         str(admin.id),
         admin.token_version,
@@ -136,3 +170,21 @@ async def change_password(
     return PasswordChangeResponse(
         detail="Password changed successfully. Sign in again with your new password."
     )
+
+
+@router.post("/logout")
+async def logout(
+    admin: AdminCredential = Depends(get_current_admin),
+    session: AsyncSession = Depends(get_db),
+):
+    """Revoke all currently issued tokens for this administrator by incrementing token_version."""
+    await session.execute(
+        update(AdminCredential)
+        .where(
+            AdminCredential.id == admin.id,
+            AdminCredential.token_version == admin.token_version,
+        )
+        .values(token_version=AdminCredential.token_version + 1)
+    )
+    await session.commit()
+    return {"detail": "Signed out."}

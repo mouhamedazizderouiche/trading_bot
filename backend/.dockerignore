@@ -11,3 +11,5 @@ venv/
 .env.*
 .git/
 *.log
+*.bak*
+*.backup-*

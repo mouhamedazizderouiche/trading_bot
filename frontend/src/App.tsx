@@ -2,8 +2,20 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import AiBotLiveStudio from "./AiBotLiveStudio";
 import MarketChart from "./MarketChart";
 import MarketDataTerminal from "./MarketDataTerminal";
+import {
+  startMarketDataStream,
+  type StreamConnectionState,
+} from "./marketStream";
+import Mt5Notifications from "./Mt5Notifications";
+import {
+  emitMt5Notification,
+  initAudioUnlock,
+  playMt5CandleClose,
+  playMt5Connect,
+  playMt5Disconnect,
+  readSoundEnabled,
+} from "./soundEffects";
 import PositionsLogsPage from "./PositionsLogsPage";
-import S3EStrategyPanel from "./S3EStrategyPanel";
 import StrategyWorkspace from "./StrategyWorkspace";
 
 type LoginResponse = {
@@ -190,7 +202,7 @@ function formatTimestamp(value: string): string {
     : date.toLocaleString();
 }
 
-const QUOTE_POLL_INTERVAL_MS = 3000;
+const QUOTE_POLL_INTERVAL_MS = 1500;
 const QUOTE_FRESH_MAX_AGE_MS = 15_000;
 
 function formatQuoteAge(timestamp: string, nowMs: number): { label: string; fresh: boolean } {
@@ -245,10 +257,12 @@ function App() {
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [chartRefreshNonce, setChartRefreshNonce] = useState(0);
   const [autoPoll, setAutoPoll] = useState(true);
-  const [chatInput, setChatInput] = useState("");
-  const [chatLogs, setChatLogs] = useState<
-    Array<{ id: string; time: string; accent: "emerald" | "gold" | "muted"; text: string }>
-  >([]);
+  const [streamState, setStreamState] = useState<StreamConnectionState>("disconnected");
+  const prevStreamStateRef = useRef<StreamConnectionState>("disconnected");
+
+  useEffect(() => {
+    initAudioUnlock();
+  }, []);
 
   const tokenRef = useRef<string | null>(initialSession?.accessToken ?? null);
   const expiryRef = useRef<number | null>(initialSession?.expiresAt ?? null);
@@ -438,9 +452,69 @@ function App() {
     };
   }, [token, loadDashboardData]);
 
-  // Real-time MT5 XAUUSD quote polling (non-overlapping, pauses when tab is hidden).
+  // Real-time SSE live stream for MT5 XAUUSD quotes & completed candles.
   useEffect(() => {
-    if (!token) return;
+    if (!token || !autoPoll) {
+      setStreamState("disconnected");
+      return;
+    }
+
+    return startMarketDataStream({
+      authenticatedFetch,
+      instrument: "XAUUSD",
+      source: "mt5",
+      onStateChange: (nextState) => {
+        const prevState = prevStreamStateRef.current;
+        prevStreamStateRef.current = nextState;
+        setStreamState(nextState);
+        if (nextState === "streaming" && prevState !== "streaming") {
+          playMt5Connect(readSoundEnabled());
+          emitMt5Notification(
+            "connect",
+            "MT5 Live Stream Connected",
+            "XAUUSD real-time quote & candle stream active.",
+          );
+        } else if (nextState === "reconnecting" && prevState === "streaming") {
+          playMt5Disconnect(readSoundEnabled());
+          emitMt5Notification(
+            "disconnect",
+            "MT5 Stream Interrupted",
+            "Reconnecting automatically to MT5 feed...",
+          );
+        }
+      },
+      onQuote: (data) => {
+        if (!isValidMarketQuote(data)) return;
+        setQuote(data);
+        setQuoteState("ready");
+        setQuoteError("");
+        const now = Date.now();
+        setLastRefreshed(now);
+        setClockNow(now);
+      },
+      onCandle: (payload) => {
+        playMt5CandleClose(readSoundEnabled());
+        const tf =
+          isRecord(payload) && typeof payload.timeframe === "string"
+            ? payload.timeframe.toUpperCase()
+            : "MT5";
+        const closeVal =
+          isRecord(payload) && (typeof payload.close === "string" || typeof payload.close === "number")
+            ? formatPrice(payload.close)
+            : null;
+        emitMt5Notification(
+          "candle",
+          `XAUUSD ${tf} Candle Closed`,
+          closeVal ? `Completed bar synced at $${closeVal}.` : "New completed MT5 candle synced.",
+        );
+        setChartRefreshNonce((n) => n + 1);
+      },
+    });
+  }, [token, autoPoll, authenticatedFetch]);
+
+  // Fallback quote polling when SSE stream is not actively connected.
+  useEffect(() => {
+    if (!token || !autoPoll || streamState === "streaming") return;
 
     let cancelled = false;
     let timerId: number | null = null;
@@ -521,7 +595,7 @@ function App() {
       controller?.abort();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [token, authenticatedFetch]);
+  }, [token, autoPoll, streamState, authenticatedFetch]);
 
   useEffect(() => {
     if (!token || !expiresAt) return;
@@ -688,6 +762,14 @@ function App() {
   }
 
   function handleLogout() {
+    if (token) {
+      void Promise.resolve(
+        fetch("/api/v1/auth/logout", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ).catch(() => {});
+    }
     endSession();
     setUsername("");
   }
@@ -712,7 +794,7 @@ function App() {
     const navItems = [
       { id: "overview", href: "#overview", icon: "dashboard", label: "Overview" },
       { id: "market-data", href: "#market-data", icon: "candlestick_chart", label: "Market Terminal" },
-      { id: "strategies", href: "#strategies", icon: "smart_toy", label: "Aurelia AI Copilot" },
+      { id: "strategies", href: "#strategies", icon: "smart_toy", label: "Auto-Trade Bot" },
       { id: "signals", href: "#signal-history", icon: "work_outline", label: "Positions & Logs" },
       { id: "research", href: "#ai-research", icon: "receipt_long", label: "Historical Ledgers" },
       { id: "security", href: "#security", icon: "settings", label: "Security" },
@@ -721,15 +803,15 @@ function App() {
     const pageTitles: Record<string, { title: string; subtitle: string }> = {
       overview: {
         title: "Dashboard Overview",
-        subtitle: "Trading overview · Real-time MT5 XAUUSD market intelligence",
+        subtitle: "Trading overview · MT5 XAUUSD market telemetry & registered strategies",
       },
       "market-data": {
         title: "Market Terminal",
         subtitle: "Real-time MT5 XAUUSD quote feed, TradingView chart, filters and zoom",
       },
       strategies: {
-        title: "Aurelia AI Copilot",
-        subtitle: "Configure, manage, and evaluate XAUUSD research strategies",
+        title: "Auto-Trade Bot",
+        subtitle: "Autonomous MT5 XAUUSD trading sessions (Mode 2) with real-time balance & P&L",
       },
       signals: {
         title: "Positions & Logs",
@@ -745,45 +827,6 @@ function App() {
       },
     };
     const currentHeader = pageTitles[activeNav] ?? pageTitles.overview;
-
-    function handleCopilotSubmit(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      const raw = chatInput.trim();
-      if (!raw) return;
-      const lower = raw.toLowerCase();
-      const nowTime = new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      });
-
-      let reply = `Telemetry check: XAUUSD ${
-        latestMid !== null ? `$${formatPrice(latestMid)}` : "unavailable"
-      } · Spread ${spread !== null ? `${formatPrice(spread)} pts` : "—"} · ${activeStrategies}/${strategies.length} strategies active (read-only).`;
-      let accent: "emerald" | "gold" | "muted" = "emerald";
-
-      if (lower.includes("refresh") || lower.includes("sync")) {
-        setChartRefreshNonce((n) => n + 1);
-        void loadDashboardData();
-        reply = "Triggered live MT5 quote and candle refresh.";
-        accent = "gold";
-      } else if (lower.includes("terminal") || lower.includes("chart")) {
-        setActiveNav("market-data");
-        reply = "Switched view to Market Terminal.";
-        accent = "gold";
-      } else if (lower.includes("help")) {
-        reply = "Commands: 'price', 'status', 'refresh', 'terminal'. Broker execution remains disabled (read-only).";
-        accent = "muted";
-      }
-
-      setChatLogs((prev) => [
-        { id: `${Date.now()}-r`, time: nowTime, accent, text: reply },
-        { id: `${Date.now()}-u`, time: nowTime, accent: "muted", text: `> ${raw}` },
-        ...prev.slice(0, 14),
-      ]);
-      setChatInput("");
-    }
 
     const strategyStatusMeta = (status: Strategy["status"]) => {
       if (status === "active") return { label: "Active", dot: "ov-bg-positive", text: "ov-text-positive" };
@@ -839,13 +882,34 @@ function App() {
           <div className="ov-sidebar-footer aq-sidebar-footer">
             <div className="aq-engine-card">
               <div className="aq-engine-left">
-                <span className="material-symbols-outlined ov-icon-18 ov-text-positive" aria-hidden="true">
+                <span
+                  className={`material-symbols-outlined ov-icon-18 ${
+                    quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"
+                  }`}
+                  aria-hidden="true"
+                >
                   sensors
                 </span>
                 <div className="ov-readonly-text">
-                  <span className="aq-engine-label">LIVE MT5 FEED</span>
-                  <span className={quoteAge?.fresh ? "aq-engine-state ov-text-positive" : "aq-engine-state ov-text-warning"}>
-                    {quoteAge?.fresh ? "ACTIVE · REAL-TIME" : quote ? `MT5 · ${quoteAge?.label}` : "CONNECTING"}
+                  <span className="aq-engine-label">MT5 QUOTE FEED</span>
+                  <span
+                    className={
+                      quoteAge?.fresh
+                        ? "aq-engine-state ov-text-positive"
+                        : quote
+                          ? "aq-engine-state ov-text-warning"
+                          : "aq-engine-state ov-text-secondary"
+                    }
+                  >
+                    {quoteAge?.fresh
+                      ? streamState === "streaming"
+                        ? "STREAMING · LIVE"
+                        : "LIVE · FRESH"
+                      : quote
+                        ? `STALE · ${quoteAge?.label}`
+                        : quoteState === "loading"
+                          ? "CONNECTING"
+                          : "OFFLINE · NO TICK"}
                   </span>
                 </div>
               </div>
@@ -878,8 +942,14 @@ function App() {
                 <h1 className="ov-page-title">{currentHeader.title}</h1>
                 <span className="ov-pair-chip">XAUUSD</span>
                 <span role="status" className={`aq-live-pill ${quoteAge?.fresh ? "is-live" : ""}`}>
-                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : "ov-bg-warning"}`} />
-                  {quoteAge?.fresh ? "MT5 LIVE: ON" : quote ? `MT5 · ${quoteAge?.label}` : "READ-ONLY"}
+                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
+                  {quoteAge?.fresh
+                    ? streamState === "streaming"
+                      ? "MT5 STREAMING"
+                      : "MT5 LIVE"
+                    : quote
+                      ? `MT5 STALE · ${quoteAge?.label}`
+                      : "MT5 OFFLINE"}
                 </span>
               </div>
               <p className="ov-body-md ov-text-secondary">
@@ -891,15 +961,9 @@ function App() {
               <div className="aq-kpi-card">
                 <div className="aq-kpi-top">
                   <span className="ov-label-sm">GOLD PRICE (XAUUSD)</span>
-                  <svg width="36" height="14" viewBox="0 0 36 14" fill="none" aria-hidden="true">
-                    <path
-                      d="M1 11 L7 8 L13 10 L19 5 L25 7 L35 2"
-                      stroke={quoteAge?.fresh ? "#3FB984" : "#D6B15E"}
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <span className={`ov-mono-xs ${quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"}`}>
+                    {quoteAge?.fresh ? "LIVE" : quote ? "STALE" : "—"}
+                  </span>
                 </div>
                 <div className="aq-kpi-val-row">
                   <span className="aq-kpi-value">
@@ -925,7 +989,7 @@ function App() {
 
               <div className="aq-kpi-card">
                 <div className="aq-kpi-top">
-                  <span className="ov-label-sm">BOT ALLOCATION</span>
+                  <span className="ov-label-sm">REGISTERED STRATEGIES</span>
                 </div>
                 <div className="aq-kpi-val-row">
                   <span className="aq-kpi-status ov-text-positive">
@@ -933,10 +997,10 @@ function App() {
                   </span>
                 </div>
                 <div className="aq-kpi-dots">
-                  <span className="ov-mono-xs ov-text-secondary">System</span>
-                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : "ov-bg-warning"}`} />
-                  <span className="ov-dot ov-bg-positive" />
-                  <span className="ov-dot ov-bg-secondary" />
+                  <span className={`ov-dot ${quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"}`} />
+                  <span className="ov-mono-xs ov-text-secondary">
+                    {quoteAge?.fresh ? "MT5 feed live" : quote ? "MT5 feed stale" : "MT5 offline"}
+                  </span>
                 </div>
               </div>
 
@@ -970,53 +1034,44 @@ function App() {
           {/* PAGE VIEW: OVERVIEW (Aurelia Quant Operations Dashboard) */}
           {activeNav === "overview" && (
           <main className="ov-workspace-grid aq-workspace-grid" aria-label="Trading data">
-            {/* LEFT COLUMN: Interactive Bot Operations Chart + Aurelia AI Chat & Bot Logs */}
+            {/* LEFT COLUMN: XAUUSD Candlestick Chart + System Telemetry Log */}
             <div className="ov-col-left">
               <MarketChart
                 authenticatedFetch={authenticatedFetch}
-                accountsCount={accounts.length}
                 refreshTrigger={chartRefreshNonce}
                 livePrice={latestMid}
+                quoteFresh={Boolean(quoteAge?.fresh)}
                 autoPoll={autoPoll}
                 onTimeframeChange={setActiveTimeframe}
                 onOpenTerminal={() => setActiveNav("market-data")}
               />
 
-              {/* Aurelia AI Chat & Bot Logs */}
-              <article className="ov-panel aq-chat-panel" id="ai-chat-logs">
+              {/* System Telemetry Log (Observed Backend State Only) */}
+              <article className="ov-panel aq-chat-panel" id="system-telemetry-log">
                 <header className="ov-panel-header">
                   <div className="ov-title-row">
-                    <h2 className="ov-panel-title">Aurelia AI Chat &amp; Bot Logs</h2>
-                    <span className="ov-badge-muted">LIVE TELEMETRY</span>
+                    <h2 className="ov-panel-title">System Telemetry Log</h2>
+                    <span className="ov-badge-muted">
+                      {quoteAge?.fresh ? "MT5 LIVE" : quote ? "MT5 STALE" : "OBSERVED STATE"}
+                    </span>
                   </div>
                   <span className="ov-mono-xs ov-text-secondary">Checked {refreshedLabel}</span>
                 </header>
 
                 <div className="aq-log-list" role="log" aria-live="polite">
-                  {chatLogs.map((entry) => (
-                    <div key={entry.id} className="aq-log-row">
-                      <span className="aq-log-time">{entry.time}</span>
-                      <span
-                        className={`aq-log-dot ${
-                          entry.accent === "emerald"
-                            ? "ov-bg-positive"
-                            : entry.accent === "gold"
-                              ? "ov-bg-gold"
-                              : "ov-bg-secondary"
-                        }`}
-                      />
-                      <span className="aq-log-text">{entry.text}</span>
-                    </div>
-                  ))}
                   <div className="aq-log-row">
                     <span className="aq-log-time">{refreshedLabel}</span>
-                    <span className={`aq-log-dot ${quoteAge?.fresh ? "ov-bg-positive" : "ov-bg-gold"}`} />
+                    <span
+                      className={`aq-log-dot ${
+                        quoteAge?.fresh ? "ov-bg-positive" : quote ? "ov-bg-warning" : "ov-bg-secondary"
+                      }`}
+                    />
                     <span className="aq-log-text">
                       {quote
-                        ? `MT5 (${quote.source.toUpperCase()}) XAUUSD quote: Bid ${formatPrice(quote.bid)} / Ask ${formatPrice(quote.ask)} · Spread ${spread !== null ? `${formatPrice(spread)} pts` : "—"} (${quoteAge?.label}).`
+                        ? `MT5 (${quote.source.toUpperCase()}) XAUUSD quote: Bid $${formatPrice(quote.bid)} / Ask $${formatPrice(quote.ask)} · Spread ${spread !== null ? `${formatPrice(spread)} pts` : "—"} · ${quoteAge?.fresh ? "FRESH" : `STALE (${quoteAge?.label})`}.`
                         : quoteState === "unavailable"
                           ? "MT5 quote feed check returned unavailable."
-                          : "Connected to backend · awaiting live MT5 XAUUSD tick."}
+                          : "Connected to backend · no stored MT5 XAUUSD tick available."}
                     </span>
                   </div>
                   <div className="aq-log-row">
@@ -1024,39 +1079,60 @@ function App() {
                     <span className="aq-log-dot ov-bg-gold" />
                     <span className="aq-log-text">
                       {strategyState === "ready"
-                        ? `Aurelia Engine: ${strategies.length} registered strategies (${activeStrategies} active) · Read-only telemetry mode (order execution disabled).`
+                        ? `Strategy Registry: ${strategies.length} registered (${activeStrategies} active) · Overview is read-only (no broker orders submitted from this page).`
                         : strategyState === "unavailable"
                           ? "Strategy telemetry check returned unavailable."
                           : "Syncing registered strategy telemetry..."}
                     </span>
                   </div>
+                  <div className="aq-log-row">
+                    <span className="aq-log-time">{refreshedLabel}</span>
+                    <span className="aq-log-dot ov-bg-secondary" />
+                    <span className="aq-log-text">
+                      {accounts.length > 0
+                        ? `Portfolio Accounts: ${accounts.length} configured (${accounts.map((a) => `${a.name} · ${a.currency}`).join(", ")}).`
+                        : "Portfolio Accounts: 0 configured."}
+                    </span>
+                  </div>
                 </div>
 
-                <form className="aq-chat-form" onSubmit={handleCopilotSubmit}>
-                  <input
-                    type="text"
-                    className="aq-chat-input"
-                    value={chatInput}
-                    onChange={(event) => setChatInput(event.target.value)}
-                    placeholder="Instruct Aurelia to check price, refresh MT5 feed, or open Market Terminal..."
-                    aria-label="Aurelia command input"
-                  />
-                  <button type="submit" className="aq-chat-send" aria-label="Send command">
-                    <span className="material-symbols-outlined ov-icon-18" aria-hidden="true">
-                      send
-                    </span>
+                <div className="aq-action-row">
+                  <button
+                    type="button"
+                    className="aq-btn-neutral"
+                    onClick={() => {
+                      setChartRefreshNonce((n) => n + 1);
+                      void loadDashboardData();
+                    }}
+                    disabled={refreshing}
+                  >
+                    {refreshing ? "Refreshing..." : "Refresh Telemetry"}
                   </button>
-                </form>
+                  <button
+                    type="button"
+                    className="aq-btn-neutral"
+                    onClick={() => setActiveNav("market-data")}
+                  >
+                    Open Market Terminal
+                  </button>
+                  <button
+                    type="button"
+                    className="aq-btn-neutral"
+                    onClick={() => setActiveNav("research")}
+                  >
+                    Manage Strategies
+                  </button>
+                </div>
               </article>
             </div>
 
-            {/* RIGHT COLUMN: Live Market Telemetry (Active Position style) + Strategy & Risk Profile */}
+            {/* RIGHT COLUMN: MT5 Quote Telemetry + Registered Strategies */}
             <div className="ov-col-right">
-              {/* Live Market Telemetry Card (styled like Active Positions card) */}
+              {/* MT5 Quote Telemetry Card */}
               <article className="ov-panel aq-telemetry-panel" id="market-data">
                 <header className="ov-panel-header">
                   <div className="ov-title-row">
-                    <h2 className="ov-panel-title">Live MT5 Telemetry ({quote ? 1 : 0})</h2>
+                    <h2 className="ov-panel-title">MT5 Quote Telemetry</h2>
                   </div>
                   <span className="ov-badge-muted">
                     {quote ? quote.source.toUpperCase() : "MT5"}
@@ -1065,21 +1141,25 @@ function App() {
 
                 <div className="aq-emerald-hero">
                   <div className="aq-emerald-top">
-                    <span className="aq-emerald-symbol">XAUUSD · REAL-TIME FEED</span>
-                    <svg width="46" height="16" viewBox="0 0 46 16" fill="none" aria-hidden="true">
-                      <path
-                        d="M1 13 L10 10 L18 11 L27 6 L35 7 L45 2"
-                        stroke="#3FB984"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <span className="aq-emerald-symbol">
+                      {quoteAge?.fresh
+                        ? "XAUUSD · LIVE QUOTE"
+                        : quote
+                          ? "XAUUSD · STALE QUOTE"
+                          : "XAUUSD · NO QUOTE"}
+                    </span>
+                    <span
+                      className={`ov-mono-xs ${
+                        quoteAge?.fresh ? "ov-text-positive" : quote ? "ov-text-warning" : "ov-text-secondary"
+                      }`}
+                    >
+                      {quoteAge?.fresh ? "FRESH" : quote ? `STALE · ${quoteAge?.label}` : "OFFLINE"}
+                    </span>
                   </div>
                   <div className="aq-emerald-price">
                     {latestMid !== null ? `$${formatPrice(latestMid)}` : "—"}
                     <span className="aq-emerald-sub">
-                      {quoteAge ? ` (${quoteAge.fresh ? "LIVE" : quoteAge.label})` : ""}
+                      {quoteAge ? ` (${quoteAge.fresh ? "LIVE" : `STALE ${quoteAge.label}`})` : ""}
                     </span>
                   </div>
                 </div>
@@ -1145,25 +1225,17 @@ function App() {
                 </div>
               </article>
 
-              {/* Strategy & Risk Profile Card (styled like Auto-Invest Strategy card) */}
+              {/* Registered Strategies & Feed Controls */}
               <article className="ov-panel aq-strategy-panel">
                 <header className="ov-panel-header">
                   <div className="ov-title-row">
-                    <h2 className="ov-panel-title">Strategy &amp; Risk Profile</h2>
+                    <h2 className="ov-panel-title">Registered Strategies</h2>
                     <span className="ov-mono-xs ov-text-positive">
-                      · {activeStrategies > 0 ? "ACTIVE" : "MONITORING"}
+                      · {activeStrategies > 0 ? `${activeStrategies} ACTIVE` : "NONE ACTIVE"}
                     </span>
                   </div>
-                  <span className="ov-mono-xs ov-text-secondary">(100% Gold)</span>
+                  <span className="ov-mono-xs ov-text-secondary">{strategies.length} total</span>
                 </header>
-
-                <div className="aq-segment-bar" aria-hidden="true">
-                  <span style={{ width: "42%", background: "#D6B15E" }} />
-                  <span style={{ width: "18%", background: "#3FB984" }} />
-                  <span style={{ width: "16%", background: "#49A6E9" }} />
-                  <span style={{ width: "14%", background: "#8B7CE8" }} />
-                  <span style={{ width: "10%", background: "#E06C75" }} />
-                </div>
 
                 {strategyState === "loading" && (
                   <p className="ov-empty-msg">Loading strategies...</p>
@@ -1178,13 +1250,15 @@ function App() {
                 )}
                 {strategyState === "ready" && strategies.length > 0 && (
                   <div className="ov-strategy-cards">
-                    {strategies.slice(0, 3).map((strategy) => {
+                    {strategies.slice(0, 5).map((strategy) => {
                       const meta = strategyStatusMeta(strategy.status);
                       return (
                         <div key={strategy.id} className="ov-strategy-item">
                           <div className="ov-list-row-left">
                             <span className={`ov-dot ${meta.dot}`} />
-                            <span className="ov-body-medium ov-text-primary">{strategy.name}</span>
+                            <span className="ov-body-medium ov-text-primary">
+                              #{strategy.id} · {strategy.name}
+                            </span>
                           </div>
                           <span className={`ov-status-tag ${meta.text}`}>{meta.label}</span>
                         </div>
@@ -1203,7 +1277,7 @@ function App() {
                     <span className="ov-mono-sm ov-text-primary">{accounts.length} Portfolio</span>
                   </div>
                   <div className="ov-list-row">
-                    <span className="ov-body-md ov-text-secondary">Auto-Poll Live MT5</span>
+                    <span className="ov-body-md ov-text-secondary">Auto-Poll MT5 Feed</span>
                     <button
                       type="button"
                       role="switch"
@@ -1220,9 +1294,9 @@ function App() {
                 <button
                   type="button"
                   className="aq-btn-full"
-                  onClick={() => setActiveNav("strategies")}
+                  onClick={() => setActiveNav("research")}
                 >
-                  Strategy &amp; Copilot Preferences
+                  Open Strategy Workspace
                 </button>
               </article>
             </div>
@@ -1242,11 +1316,10 @@ function App() {
             </main>
           )}
 
-          {/* PAGE VIEW: AURELIA AI COPILOT (Live MT5 Account + S3-E Rule Monitor + Verified Research Benchmark) */}
+          {/* PAGE VIEW: AUTO-TRADE BOT (Mode 2 Autonomous MT5 Session Manager) */}
           {activeNav === "strategies" && (
-            <main className="ov-page-stack" aria-label="Aurelia AI Copilot">
+            <main className="ov-page-stack" aria-label="Auto-Trade Bot">
               <AiBotLiveStudio authenticatedFetch={authenticatedFetch} />
-              <S3EStrategyPanel authenticatedFetch={authenticatedFetch} />
             </main>
           )}
 
@@ -1267,23 +1340,6 @@ function App() {
                 authenticatedFetch={authenticatedFetch}
                 onStrategiesChanged={loadDashboardData}
               />
-            </main>
-          )}
-
-          {/* PAGE VIEW: EXECUTION STATUS */}
-          {activeNav === "execution" && (
-            <main className="ov-page-stack" aria-label="Execution status">
-              <section className="ov-panel ov-exec-panel" id="execution-status">
-                <div>
-                  <span className="ov-label-sm">EXECUTION STATUS</span>
-                  <h2 className="ov-panel-title">Trading engine disabled</h2>
-                  <p className="ov-body-md ov-text-secondary">
-                    Market data and strategy records are available for monitoring.
-                    Automated order placement remains disabled.
-                  </p>
-                </div>
-                <div className="workspace-status">EXECUTION OFF</div>
-              </section>
             </main>
           )}
 
@@ -1363,6 +1419,7 @@ function App() {
             </main>
           )}
         </div>
+        <Mt5Notifications />
       </div>
     );
   }

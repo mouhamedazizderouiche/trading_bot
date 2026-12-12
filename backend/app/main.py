@@ -11,31 +11,38 @@ from app.api.routes.strategies import router as strategies_router
 from app.api.routes.market_data import router as market_data_router
 from app.api.routes.mt5_bridge import router as mt5_bridge_router
 from app.api.routes.sessions import router as sessions_router
-from app.domains.strategy.services.session_engine import tick_active_session
+from app.domains.execution.services.auto_trading_engine import (
+    reconcile_active_sessions_on_startup,
+    tick_auto_trading_sessions,
+)
 from app.infrastructure.database.session import AsyncSessionLocal, check_database_connection
 
 
 logger = logging.getLogger("xau.session_worker")
 IS_PRODUCTION = os.getenv("APP_ENV", "development").strip().lower() == "production"
-SESSION_TICK_SECONDS = float(os.getenv("SESSION_TICK_SECONDS", "15"))
+SESSION_TICK_SECONDS = float(os.getenv("SESSION_TICK_SECONDS", "2"))
 
 
 async def _autonomous_session_worker() -> None:
-    """Background loop that ticks any RUNNING demo session automatically."""
+    """Background loop that ticks any RUNNING/CLOSING Mode 2 session automatically."""
     while True:
         try:
             async with AsyncSessionLocal() as db:
-                async with db.begin():
-                    await tick_active_session(db)
+                await tick_auto_trading_sessions(db)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.debug("Autonomous session worker tick skipped: %s", exc)
+            logger.warning("Autonomous session worker tick error: %s", exc)
         await asyncio.sleep(SESSION_TICK_SECONDS)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    try:
+        async with AsyncSessionLocal() as db:
+            await reconcile_active_sessions_on_startup(db)
+    except Exception as exc:
+        logger.warning("Startup reconciliation skipped due to transient DB error: %s", exc)
     worker_task = asyncio.create_task(_autonomous_session_worker())
     try:
         yield

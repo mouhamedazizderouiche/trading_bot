@@ -1,96 +1,91 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+"""Mode 2 Autonomous Trading Session & Kill-Switch API routes (Baseline v1.1)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_admin
-from app.domains.strategy.services.session_engine import (
+from app.domains.execution.services.auto_trading_engine import (
     SessionEngineError,
-    get_live_inspector_state,
-    reset_paper_ledger,
-    start_trading_session,
-    stop_trading_session,
-    tick_active_session,
+    get_auto_trading_state,
+    start_mode2_session,
+    stop_mode2_session,
+    tick_auto_trading_sessions,
 )
 from app.infrastructure.database.session import get_db
 
 
 router = APIRouter(
-    dependencies=[Depends(get_current_admin)],
     prefix="/api/v1/sessions",
     tags=["Trading Sessions"],
+    dependencies=[Depends(get_current_admin)],
 )
 
 
-class SessionStartRequest(BaseModel):
-    risk_profile: str = Field(default="Balanced")
-    budget_usd: float = Field(default=10000.0, ge=500.0, le=10_000_000.0)
-    duration_minutes: int = Field(default=60, ge=1, le=1440)
-    risk_per_trade_pct: float | None = Field(default=None, ge=0.1, le=5.0)
-    max_session_loss_pct: float | None = Field(default=None, ge=0.5, le=20.0)
-    consent_acknowledged: bool = Field(default=True)
+class StartSessionRequest(BaseModel):
+    risk_profile: str = Field(default="balanced", pattern="^(conservative|balanced|aggressive|Conservative|Balanced|Aggressive)$")
+    strategy_mode: str = Field(default="adaptive_ai", pattern="^(adaptive_ai|fast_scalp|trend_3tf)$")
+    budget_amount: Decimal = Field(default=Decimal("100"), ge=Decimal("100"), le=Decimal("10000000"))
+    duration_minutes: int = Field(default=60, ge=5, le=1440)
+    consent_acknowledged: bool = Field(default=False)
 
 
 @router.get("/live-state")
-async def get_live_state_endpoint(session: AsyncSession = Depends(get_db)):
-    return await get_live_inspector_state(session)
+async def live_session_state(db: AsyncSession = Depends(get_db)):
+    """Return real MT5 account telemetry, live quote, active Mode 2 session, intents & deals."""
+    return await get_auto_trading_state(db)
 
 
 @router.post("/start", status_code=status.HTTP_201_CREATED)
-async def start_session_endpoint(
-    payload: SessionStartRequest,
-    session: AsyncSession = Depends(get_db),
+async def start_session(
+    payload: StartSessionRequest,
+    db: AsyncSession = Depends(get_db),
 ):
+    """Start an autonomous Mode 2 trading session (budget >= 100, explicit consent required)."""
     try:
-        async with session.begin():
-            return await start_trading_session(
-                session,
-                risk_profile=payload.risk_profile,
-                budget_usd=payload.budget_usd,
-                duration_minutes=payload.duration_minutes,
-                risk_per_trade_pct=payload.risk_per_trade_pct,
-                max_session_loss_pct=payload.max_session_loss_pct,
-                consent_acknowledged=payload.consent_acknowledged,
-            )
+        return await start_mode2_session(
+            db,
+            budget_amount=payload.budget_amount,
+            duration_minutes=payload.duration_minutes,
+            risk_profile_name=payload.risk_profile,
+            strategy_mode=payload.strategy_mode,
+            consent_acknowledged=payload.consent_acknowledged,
+            actor="client",
+        )
     except SessionEngineError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-
-
-@router.delete("/paper-ledger")
-async def reset_paper_ledger_endpoint(session: AsyncSession = Depends(get_db)):
-    try:
-        async with session.begin():
-            return await reset_paper_ledger(session)
-    except SessionEngineError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-
-
-@router.post("/tick")
-async def manual_tick_session_endpoint(session: AsyncSession = Depends(get_db)):
-    async with session.begin():
-        res = await tick_active_session(session)
-        state = await get_live_inspector_state(session)
-        return {"tick_result": res, "state": state}
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post("/{session_id}/stop")
-async def stop_session_endpoint(
+async def stop_session(
     session_id: int,
-    session: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
+    """Stop Bot: set row-locked stop_bot kill flag and close open MT5 positions."""
     try:
-        async with session.begin():
-            return await stop_trading_session(session, session_id=session_id, emergency=False)
+        return await stop_mode2_session(db, session_id=session_id, emergency=False, actor="client")
     except SessionEngineError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post("/{session_id}/emergency-stop")
-async def emergency_stop_session_endpoint(
+async def emergency_stop_session(
     session_id: int,
-    session: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
+    """Emergency Stop: set row-locked emergency_stop kill flag and force-close all MT5 positions."""
     try:
-        async with session.begin():
-            return await stop_trading_session(session, session_id=session_id, emergency=True)
+        return await stop_mode2_session(db, session_id=session_id, emergency=True, actor="client")
     except SessionEngineError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/tick")
+async def manual_tick(db: AsyncSession = Depends(get_db)):
+    """Trigger one autonomous evaluation tick and return updated live state."""
+    await tick_auto_trading_sessions(db)
+    return await get_auto_trading_state(db)

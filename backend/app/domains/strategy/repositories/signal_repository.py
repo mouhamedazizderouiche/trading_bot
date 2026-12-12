@@ -11,10 +11,12 @@ async def create_signal_if_absent(
     strategy_version_id: int,
     candle_id: int,
     action: str,
-    fast_sma,
-    slow_sma,
-    previous_fast_sma,
-    previous_slow_sma,
+    fast_sma=None,
+    slow_sma=None,
+    previous_fast_sma=None,
+    previous_slow_sma=None,
+    indicators: dict | None = None,
+    proposed_stop_loss=None,
     evaluated_at,
     reason: str,
 ) -> tuple[StrategySignalRecord, bool]:
@@ -25,16 +27,24 @@ async def create_signal_if_absent(
     Returns (signal, inserted).
     """
 
+    merged_indicators = dict(indicators or {})
+    if fast_sma is not None:
+        merged_indicators.setdefault("fast_sma", str(fast_sma))
+    if slow_sma is not None:
+        merged_indicators.setdefault("slow_sma", str(slow_sma))
+    if previous_fast_sma is not None:
+        merged_indicators.setdefault("previous_fast_sma", str(previous_fast_sma))
+    if previous_slow_sma is not None:
+        merged_indicators.setdefault("previous_slow_sma", str(previous_slow_sma))
+
     statement = (
         insert(StrategySignalRecord)
         .values(
             strategy_version_id=strategy_version_id,
             candle_id=candle_id,
             action=action,
-            fast_sma=fast_sma,
-            slow_sma=slow_sma,
-            previous_fast_sma=previous_fast_sma,
-            previous_slow_sma=previous_slow_sma,
+            indicators=merged_indicators,
+            proposed_stop_loss=proposed_stop_loss,
             evaluated_at=evaluated_at,
             reason=reason,
         )

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "instrument": "XAUUSD",
+  "timezone": "UTC",
+  "notes": "Deterministic high-impact USD macro release schedule (NFP, CPI, FOMC, Core PCE). All timestamps strictly UTC.",
+  "events": [
+    { "id": "2026-12-11-umich", "title": "US Prelim Consumer Sentiment", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2026-12-11T15:00:00Z" },
+    { "id": "2026-12-15-cpi", "title": "US CPI (YoY / MoM)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2026-12-15T13:30:00Z" },
+    { "id": "2026-12-16-fomc", "title": "FOMC Rate Decision & Statement", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2026-12-16T19:00:00Z" },
+    { "id": "2026-12-16-fomc-press", "title": "FOMC Press Conference", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2026-12-16T19:30:00Z" },
+    { "id": "2026-12-17-claims", "title": "US Initial Jobless Claims & Core PCE", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2026-12-17T13:30:00Z" },
+    { "id": "2027-01-08-nfp", "title": "US Non-Farm Payrolls (NFP)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-01-08T13:30:00Z" },
+    { "id": "2027-01-13-cpi", "title": "US CPI (YoY / MoM)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-01-13T13:30:00Z" },
+    { "id": "2027-01-27-fomc", "title": "FOMC Rate Decision & Statement", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-01-27T19:00:00Z" },
+    { "id": "2027-02-05-nfp", "title": "US Non-Farm Payrolls (NFP)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-02-05T13:30:00Z" },
+    { "id": "2027-02-10-cpi", "title": "US CPI (YoY / MoM)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-02-10T13:30:00Z" },
+    { "id": "2027-03-05-nfp", "title": "US Non-Farm Payrolls (NFP)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-03-05T13:30:00Z" },
+    { "id": "2027-03-10-cpi", "title": "US CPI (YoY / MoM)", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-03-10T13:30:00Z" },
+    { "id": "2027-03-17-fomc", "title": "FOMC Rate Decision & Statement", "currency": "USD", "impact": "HIGH", "timestamp_utc": "2027-03-17T18:00:00Z" }
+  ]
+}

@@ -25,9 +25,9 @@ type Props = {
     url: string,
     init?: RequestInit,
   ) => Promise<Response>;
-  accountsCount?: number;
   refreshTrigger?: number;
   livePrice?: number | null;
+  quoteFresh?: boolean;
   autoPoll?: boolean;
   onTimeframeChange?: (label: string) => void;
   onOpenTerminal?: () => void;
@@ -37,11 +37,13 @@ const TIMEFRAMES = [
   { label: "M1", value: "1m" },
   { label: "M5", value: "5m" },
   { label: "M15", value: "15m" },
+  { label: "M30", value: "30m" },
   { label: "H1", value: "1h" },
+  { label: "H4", value: "4h" },
   { label: "1D", value: "1d" },
 ];
 
-const CANDLE_POLL_MS = 10_000;
+const CANDLE_POLL_MS = 5_000;
 
 const CHART_WIDTH = 880;
 const CHART_HEIGHT = 340;
@@ -116,6 +118,7 @@ export default function MarketChart({
   authenticatedFetch,
   refreshTrigger = 0,
   livePrice = null,
+  quoteFresh = false,
   autoPoll = true,
   onTimeframeChange,
   onOpenTerminal,
@@ -265,6 +268,9 @@ export default function MarketChart({
     };
   }, [authenticatedFetch, timeframe, refreshTrigger, autoPoll]);
 
+  const hasFreshLivePrice =
+    quoteFresh && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0;
+
   const chart = useMemo(() => {
     if (candles.length === 0) return null;
 
@@ -272,6 +278,9 @@ export default function MarketChart({
       Number(candle.high),
       Number(candle.low),
     ]);
+    if (hasFreshLivePrice && livePrice !== null) {
+      values.push(livePrice);
+    }
     const volumes = candles.map((candle) => Number(candle.volume));
     const maxVolume = Math.max(...volumes, 1);
 
@@ -338,9 +347,11 @@ export default function MarketChart({
     });
 
     const latestClose = Number(candles[candles.length - 1].close);
+    const markerPrice =
+      hasFreshLivePrice && livePrice !== null ? livePrice : latestClose;
     const latestY = Math.max(
       CHART_PADDING.top + 8,
-      Math.min(BASELINE_Y - 14, y(latestClose)),
+      Math.min(BASELINE_Y - 14, y(markerPrice)),
     );
 
     return {
@@ -348,24 +359,20 @@ export default function MarketChart({
       ticks,
       smaPoints: smaCoords.join(" "),
       latestClose,
+      markerPrice,
       latestY,
     };
-  }, [candles]);
+  }, [candles, hasFreshLivePrice, livePrice]);
 
   const latestCandle = candles.length > 0 ? candles[candles.length - 1] : null;
-  const displayPrice =
-    livePrice !== null && Number.isFinite(livePrice)
-      ? livePrice
-      : chart
-        ? chart.latestClose
-        : null;
+  const displayPrice = chart ? chart.markerPrice : null;
 
   return (
     <article className="ov-panel aq-chart-panel" aria-label="XAUUSD candlestick chart">
       {/* Chart Header */}
       <header className="aq-chart-topbar">
         <div className="ov-chart-title-group">
-          <h2 className="ov-panel-title">Interactive Bot Operations</h2>
+          <h2 className="ov-panel-title">XAUUSD Candlestick Chart</h2>
         </div>
 
         <div className="ov-chart-controls">
@@ -421,7 +428,7 @@ export default function MarketChart({
           <div className="aq-chart-subhead">
             <span className="ov-text-gold ov-body-medium">XAUUSD</span>
             <span className="ov-text-secondary ov-body-md">
-              · {timeframeLabel} Real-Time MT5 Feed
+              · {timeframeLabel} Completed Candles
             </span>
             <span className="ov-mono-xs ov-text-secondary">
               {latestCandle
@@ -431,10 +438,7 @@ export default function MarketChart({
           </div>
           <div className="ov-chart-legend-items">
             <span className="aq-insights-pill">
-              <span className="material-symbols-outlined ov-icon-14" aria-hidden="true">
-                auto_awesome
-              </span>
-              {selectedSource ? `MT5 LIVE (${selectedSource.toUpperCase()})` : "Aurelia AI Insights"}
+              {selectedSource ? `SOURCE: ${selectedSource.toUpperCase()}` : "STORED CANDLES"}
             </span>
             {showSma && chart?.smaPoints && (
               <span className="ov-legend-item ov-text-gold">
@@ -545,6 +549,23 @@ export default function MarketChart({
                 />
               )}
 
+              {/* Live MT5 price line (only rendered when quote is fresh) */}
+              {hasFreshLivePrice && (
+                <g>
+                  <line
+                    x1="0"
+                    y1={chart.latestY}
+                    x2={PLOT_RIGHT}
+                    y2={chart.latestY}
+                    stroke="#3FB984"
+                    strokeWidth="1.25"
+                    strokeDasharray="4 3"
+                    opacity="0.9"
+                  />
+                  <circle cx={PLOT_RIGHT} cy={chart.latestY} r="3.5" fill="#3FB984" />
+                </g>
+              )}
+
               {/* Price axis */}
               <g fill="#8C9AA8" fontFamily="IBM Plex Mono, monospace" fontSize="11">
                 {chart.ticks.map((tick) => (
@@ -558,14 +579,14 @@ export default function MarketChart({
                   width="62"
                   height="20"
                   rx="4"
-                  fill="#24221D"
-                  stroke="#D6B15E"
+                  fill={hasFreshLivePrice ? "#132922" : "#24221D"}
+                  stroke={hasFreshLivePrice ? "#3FB984" : "#D6B15E"}
                   strokeWidth="1"
                 />
                 <text
                   x={PLOT_RIGHT + 10}
                   y={chart.latestY + 4}
-                  fill="#D6B15E"
+                  fill={hasFreshLivePrice ? "#3FB984" : "#D6B15E"}
                   fontWeight="500"
                 >
                   {displayPrice !== null ? formatPrice(displayPrice) : "—"}

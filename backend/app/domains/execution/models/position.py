@@ -56,11 +56,14 @@ class Position(Base):
             name="ck_positions_prices_positive",
         ),
         CheckConstraint(
-            "(side = 'buy' AND original_stop_loss < entry_price "
-            "AND current_stop_loss < entry_price) OR "
-            "(side = 'sell' AND original_stop_loss > entry_price "
-            "AND current_stop_loss > entry_price)",
-            name="ck_positions_stop_direction",
+            "(side = 'buy' AND original_stop_loss < entry_price) OR "
+            "(side = 'sell' AND original_stop_loss > entry_price)",
+            name="ck_positions_original_stop_direction",
+        ),
+        CheckConstraint(
+            "(side = 'buy' AND current_stop_loss >= original_stop_loss) OR "
+            "(side = 'sell' AND current_stop_loss <= original_stop_loss)",
+            name="ck_positions_monotonic_stop",
         ),
         CheckConstraint(
             "initial_risk_amount > 0 AND remaining_risk_amount >= 0",

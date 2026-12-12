@@ -44,6 +44,7 @@ logs/
 
 # Local database backups and working snapshots
 backups/
+dist_rc1/
 
 # Local backups
 *.bak

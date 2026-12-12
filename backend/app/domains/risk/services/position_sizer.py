@@ -43,7 +43,7 @@ class PositionSizeResult:
     contract_size: Decimal
     quote_to_account_rate: Decimal
     price_risk_per_lot: Decimal
-    estimated_cost_per_lot: Decimal
+    estimated_entry_cost_per_lot: Decimal
     total_risk_per_lot: Decimal
     raw_volume: Decimal
     volume: Decimal
@@ -90,7 +90,7 @@ def calculate_position_size(
     entry_price: Decimal,
     stop_loss: Decimal,
     quote_to_account_rate: Decimal,
-    estimated_cost_per_lot: Decimal,
+    estimated_entry_cost_per_lot: Decimal,
 ) -> PositionSizeResult:
     """
     Calculate stop-loss-based position size.
@@ -101,9 +101,10 @@ def calculate_position_size(
     When quote and account currencies are identical, the rate
     must be exactly 1.
 
-    estimated_cost_per_lot represents estimated round-trip
-    costs in account currency, including modeled spread,
-    commissions and slippage.
+    estimated_entry_cost_per_lot represents entry-side estimated costs
+    in account currency: commission plus a separate slippage allowance,
+    explicitly excluding spread (spread is already embedded in executable
+    ask/bid fill prices; adding spread here would double-count).
 
     Volume is rounded down. The minimum volume is never
     allowed to increase the configured risk budget.
@@ -135,7 +136,7 @@ def calculate_position_size(
     _require_positive("entry_price", entry_price)
     _require_positive("stop_loss", stop_loss)
     _require_positive("quote_to_account_rate", quote_to_account_rate)
-    _require_decimal("estimated_cost_per_lot", estimated_cost_per_lot)
+    _require_decimal("estimated_entry_cost_per_lot", estimated_entry_cost_per_lot)
 
     if specification.quote_currency == account_currency:
         if quote_to_account_rate != Decimal("1"):
@@ -148,9 +149,9 @@ def calculate_position_size(
             "risk_fraction cannot exceed 1 (100%)"
         )
 
-    if estimated_cost_per_lot < Decimal("0"):
+    if estimated_entry_cost_per_lot < Decimal("0"):
         raise RiskCalculationError(
-            "estimated_cost_per_lot cannot be negative"
+            "estimated_entry_cost_per_lot cannot be negative"
         )
 
     if specification.volume_min > specification.volume_max:
@@ -188,7 +189,7 @@ def calculate_position_size(
         )
 
         total_risk_per_lot = (
-            price_risk_per_lot + estimated_cost_per_lot
+            price_risk_per_lot + estimated_entry_cost_per_lot
         )
 
         if total_risk_per_lot <= Decimal("0"):
@@ -234,7 +235,7 @@ def calculate_position_size(
             contract_size=specification.contract_size,
             quote_to_account_rate=quote_to_account_rate,
             price_risk_per_lot=price_risk_per_lot,
-            estimated_cost_per_lot=estimated_cost_per_lot,
+            estimated_entry_cost_per_lot=estimated_entry_cost_per_lot,
             total_risk_per_lot=total_risk_per_lot,
             raw_volume=raw_volume,
             volume=volume,

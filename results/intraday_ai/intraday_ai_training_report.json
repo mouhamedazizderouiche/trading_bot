@@ -1,0 +1,147 @@
+{
+  "dataset": {
+    "path": "C:\\xau-trading-data\\XAUUSD_M5_raw.csv",
+    "m5_bars": 99999,
+    "start_utc": "2025-06-20T09:20:00+00:00",
+    "end_utc": "2026-11-27T21:40:00+00:00",
+    "warmup_months": [
+      "2025-06",
+      "2025-07",
+      "2025-08",
+      "2025-09"
+    ],
+    "oos_months": [
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+    ]
+  },
+  "model_a_current_bot_baseline": {
+    "trades": 14292,
+    "wins": 5068,
+    "losses": 9221,
+    "scratches": 3,
+    "win_rate_pct": 35.46,
+    "scratch_pct": 0.02,
+    "total_r": -875.15,
+    "expectancy_r": -0.0612,
+    "profit_factor": 0.91,
+    "max_dd_r": 931.19,
+    "max_dd_pct_at_1pct_risk": 931.19
+  },
+  "model_b_upgraded_pullback_section7_all": {
+    "trades": 2727,
+    "wins": 1391,
+    "losses": 1334,
+    "scratches": 2,
+    "win_rate_pct": 51.01,
+    "scratch_pct": 0.07,
+    "total_r": -11.16,
+    "expectancy_r": -0.0041,
+    "profit_factor": 0.992,
+    "max_dd_r": 56.46,
+    "max_dd_pct_at_1pct_risk": 56.46
+  },
+  "model_b_upgraded_pullback_section7_oos": {
+    "trades": 2272,
+    "wins": 1161,
+    "losses": 1111,
+    "scratches": 0,
+    "win_rate_pct": 51.1,
+    "scratch_pct": 0.0,
+    "total_r": 4.87,
+    "expectancy_r": 0.0021,
+    "profit_factor": 1.004,
+    "max_dd_r": 56.46,
+    "max_dd_pct_at_1pct_risk": 56.46
+  },
+  "model_c_ai_metalabeler_oos_1x_cost": {
+    "trades": 636,
+    "wins": 310,
+    "losses": 326,
+    "scratches": 0,
+    "win_rate_pct": 48.74,
+    "scratch_pct": 0.0,
+    "total_r": -18.72,
+    "expectancy_r": -0.0294,
+    "profit_factor": 0.944,
+    "max_dd_r": 41.63,
+    "max_dd_pct_at_1pct_risk": 41.63
+  },
+  "model_c_ai_metalabeler_oos_2x_cost": {
+    "trades": 636,
+    "wins": 310,
+    "losses": 326,
+    "scratches": 0,
+    "win_rate_pct": 48.74,
+    "scratch_pct": 0.0,
+    "total_r": -35.77,
+    "expectancy_r": -0.0562,
+    "profit_factor": 0.895,
+    "max_dd_r": 51.45,
+    "max_dd_pct_at_1pct_risk": 51.45
+  },
+  "ai_oos_roc_auc": 0.4852,
+  "section10_gates_model_c_oos": {
+    "G1_min_trades_300": true,
+    "G2_profit_factor_ge_1.5": false,
+    "G3_max_dd_le_8pct_at_1pct_risk": false,
+    "G4_2x_cost_positive": false
+  },
+  "trained_model_artifact": {
+    "feature_names": [
+      "m15_trend_atr",
+      "h1_trend_atr",
+      "ema_spread_atr",
+      "pullback_depth_atr",
+      "atr_regime",
+      "rsi_centered",
+      "bar_body_ratio",
+      "spread_to_atr"
+    ],
+    "weights": {
+      "m15_trend_atr": 0.014411,
+      "h1_trend_atr": 0.03227,
+      "ema_spread_atr": -0.031715,
+      "pullback_depth_atr": 0.014691,
+      "atr_regime": 0.001735,
+      "rsi_centered": -0.053595,
+      "bar_body_ratio": -0.016236,
+      "spread_to_atr": -0.001651
+    },
+    "bias": 0.041852,
+    "mean": {
+      "m15_trend_atr": 1.854398,
+      "h1_trend_atr": 7.092733,
+      "ema_spread_atr": 0.520364,
+      "pullback_depth_atr": 1.084572,
+      "atr_regime": 1.133433,
+      "rsi_centered": 0.40001,
+      "bar_body_ratio": 0.530992,
+      "spread_to_atr": 0.022598
+    },
+    "std": {
+      "m15_trend_atr": 1.370679,
+      "h1_trend_atr": 5.31149,
+      "ema_spread_atr": 0.410815,
+      "pullback_depth_atr": 0.665831,
+      "atr_regime": 0.311991,
+      "rsi_centered": 0.229766,
+      "bar_body_ratio": 0.255449,
+      "spread_to_atr": 0.023797
+    },
+    "base_rate": 0.5105,
+    "recommended_threshold": 0.5405
+  }
+}

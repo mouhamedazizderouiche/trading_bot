@@ -3,8 +3,10 @@ from decimal import Decimal
 
 from app.domains.execution.services.position_calculator import (
     PositionCalculationError,
+    calculate_breakeven_stop_price,
     calculate_realized_pnl,
     calculate_remaining_risk,
+    validate_monotonic_stop_move,
 )
 
 
@@ -195,6 +197,69 @@ class PositionCalculatorTests(unittest.TestCase):
                 remaining_volume=Decimal("0.10"),
                 contract_size=Decimal("1"),
                 estimated_exit_cost_per_lot=Decimal("0"),
+            )
+
+    def test_breakeven_stop_price_buy_rounds_up_with_buffer(self):
+        # Commission $7/lot * 1.20 = $8.40 / 100 oz = 0.084 -> rounds UP to 0.09
+        stop = calculate_breakeven_stop_price(
+            side="buy",
+            fill_price=Decimal("3780.00"),
+            commission_per_lot=Decimal("7"),
+            contract_size=Decimal("100"),
+            quote_to_account_rate=Decimal("1"),
+            tick_size=Decimal("0.01"),
+        )
+        self.assertEqual(stop, Decimal("3780.09"))
+
+    def test_breakeven_stop_price_sell_rounds_down_with_buffer(self):
+        # Commission $7/lot * 1.20 = $8.40 / 100 oz = 0.084 -> rounds DOWN to 3779.91
+        stop = calculate_breakeven_stop_price(
+            side="sell",
+            fill_price=Decimal("3780.00"),
+            commission_per_lot=Decimal("7"),
+            contract_size=Decimal("100"),
+            quote_to_account_rate=Decimal("1"),
+            tick_size=Decimal("0.01"),
+        )
+        self.assertEqual(stop, Decimal("3779.91"))
+
+    def test_monotonic_stop_allows_buy_crossing_entry_into_profit(self):
+        validate_monotonic_stop_move(
+            side="buy",
+            original_stop_loss=Decimal("3760.00"),
+            current_stop_loss=Decimal("3780.09"),
+            new_stop_loss=Decimal("3795.00"),
+        )
+
+    def test_monotonic_stop_rejects_buy_widening_or_noop(self):
+        with self.assertRaises(PositionCalculationError):
+            validate_monotonic_stop_move(
+                side="buy",
+                original_stop_loss=Decimal("3760.00"),
+                current_stop_loss=Decimal("3780.09"),
+                new_stop_loss=Decimal("3780.00"),
+            )
+        with self.assertRaises(PositionCalculationError):
+            validate_monotonic_stop_move(
+                side="buy",
+                original_stop_loss=Decimal("3760.00"),
+                current_stop_loss=Decimal("3780.09"),
+                new_stop_loss=Decimal("3780.09"),
+            )
+
+    def test_monotonic_stop_allows_sell_crossing_entry_into_profit_and_rejects_widening(self):
+        validate_monotonic_stop_move(
+            side="sell",
+            original_stop_loss=Decimal("3800.00"),
+            current_stop_loss=Decimal("3779.91"),
+            new_stop_loss=Decimal("3765.00"),
+        )
+        with self.assertRaises(PositionCalculationError):
+            validate_monotonic_stop_move(
+                side="sell",
+                original_stop_loss=Decimal("3800.00"),
+                current_stop_loss=Decimal("3779.91"),
+                new_stop_loss=Decimal("3780.00"),
             )
 
 

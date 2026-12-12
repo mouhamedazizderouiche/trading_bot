@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
@@ -32,9 +34,8 @@ class StrategySignalRecord(Base):
             name="ck_strategy_signals_action",
         ),
         CheckConstraint(
-            "fast_sma > 0 AND slow_sma > 0 "
-            "AND previous_fast_sma > 0 AND previous_slow_sma > 0",
-            name="ck_strategy_signals_positive_averages",
+            "proposed_stop_loss IS NULL OR proposed_stop_loss > 0",
+            name="ck_strategy_signals_proposed_stop_positive",
         ),
     )
 
@@ -63,24 +64,15 @@ class StrategySignalRecord(Base):
         nullable=False,
     )
 
-    fast_sma: Mapped[Decimal] = mapped_column(
-        Numeric(38, 16),
+    indicators: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
         nullable=False,
+        default=dict,
     )
 
-    slow_sma: Mapped[Decimal] = mapped_column(
-        Numeric(38, 16),
-        nullable=False,
-    )
-
-    previous_fast_sma: Mapped[Decimal] = mapped_column(
-        Numeric(38, 16),
-        nullable=False,
-    )
-
-    previous_slow_sma: Mapped[Decimal] = mapped_column(
-        Numeric(38, 16),
-        nullable=False,
+    proposed_stop_loss: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 8),
+        nullable=True,
     )
 
     evaluated_at: Mapped[datetime] = mapped_column(
@@ -98,3 +90,25 @@ class StrategySignalRecord(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+    def _indicator_decimal(self, key: str) -> Decimal | None:
+        raw = (self.indicators or {}).get(key)
+        if raw is None:
+            return None
+        return Decimal(str(raw))
+
+    @property
+    def fast_sma(self) -> Decimal | None:
+        return self._indicator_decimal("fast_sma")
+
+    @property
+    def slow_sma(self) -> Decimal | None:
+        return self._indicator_decimal("slow_sma")
+
+    @property
+    def previous_fast_sma(self) -> Decimal | None:
+        return self._indicator_decimal("previous_fast_sma")
+
+    @property
+    def previous_slow_sma(self) -> Decimal | None:
+        return self._indicator_decimal("previous_slow_sma")

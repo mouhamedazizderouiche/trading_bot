@@ -32,7 +32,7 @@ class PositionSizerTests(unittest.TestCase):
             "entry_price": Decimal("2650"),
             "stop_loss": Decimal("2640"),
             "quote_to_account_rate": Decimal("1"),
-            "estimated_cost_per_lot": Decimal("0"),
+            "estimated_entry_cost_per_lot": Decimal("0"),
         }
         arguments.update(overrides)
         return calculate_position_size(**arguments)
@@ -45,10 +45,11 @@ class PositionSizerTests(unittest.TestCase):
         self.assertEqual(result.volume, Decimal("0.10"))
         self.assertEqual(result.estimated_total_risk, Decimal("100.00"))
 
-    def test_includes_estimated_trading_costs(self):
+    def test_includes_estimated_entry_costs_excluding_spread(self):
         result = self.calculate(
-            estimated_cost_per_lot=Decimal("20")
+            estimated_entry_cost_per_lot=Decimal("20")
         )
+        self.assertEqual(result.estimated_entry_cost_per_lot, Decimal("20"))
         self.assertEqual(result.total_risk_per_lot, Decimal("1020"))
         self.assertEqual(result.volume, Decimal("0.09"))
         self.assertLessEqual(result.estimated_total_risk, result.risk_budget)
@@ -143,7 +144,7 @@ class PositionSizerTests(unittest.TestCase):
 
     def test_rejects_negative_costs(self):
         with self.assertRaises(RiskCalculationError):
-            self.calculate(estimated_cost_per_lot=Decimal("-1"))
+            self.calculate(estimated_entry_cost_per_lot=Decimal("-1"))
 
     def test_rejects_risk_fraction_above_one(self):
         with self.assertRaises(RiskCalculationError):

@@ -1,0 +1,140 @@
+{
+  "trial_number": 15,
+  "strategy": "s4_b_d1_macro_trend",
+  "d1_bars_count": 5395,
+  "summary_1x": {
+    "n": 140,
+    "net_exp_r": 0.0466,
+    "total_r": 6.5231,
+    "pf": 1.118,
+    "wr": 0.3643,
+    "max_dd_r": 9.384,
+    "avg_hold_days": 23.9
+  },
+  "ci95_1x": [
+    -0.1174,
+    0.2146
+  ],
+  "summary_2x": {
+    "n": 140,
+    "net_exp_r": 0.0402,
+    "total_r": 5.6243,
+    "pf": 1.101,
+    "wr": 0.3571,
+    "max_dd_r": 9.732,
+    "avg_hold_days": 23.9
+  },
+  "ci95_2x": [
+    -0.1238,
+    0.2084
+  ],
+  "summary_3x": {
+    "n": 140,
+    "net_exp_r": 0.0338,
+    "total_r": 4.7255,
+    "pf": 1.084,
+    "wr": 0.3571,
+    "max_dd_r": 10.08,
+    "avg_hold_days": 23.9
+  },
+  "ci95_3x": [
+    -0.1302,
+    0.2021
+  ],
+  "sr_per_trade": 0.0426,
+  "dsr_repo_n15": 0.143,
+  "dsr_bailey_n15": 0.0955,
+  "matched_random_control": {
+    "draws": 200,
+    "mean_r": 0.0035,
+    "p95_r": 0.1301
+  },
+  "long_split": {
+    "n": 75,
+    "net_exp_r": 0.26,
+    "total_r": 19.4972,
+    "pf": 1.742,
+    "wr": 0.44,
+    "max_dd_r": 7.318,
+    "avg_hold_days": 24.6
+  },
+  "short_split": {
+    "n": 65,
+    "net_exp_r": -0.1996,
+    "total_r": -12.9741,
+    "pf": 0.554,
+    "wr": 0.2769,
+    "max_dd_r": 12.974,
+    "avg_hold_days": 23.1
+  },
+  "best_year": 2018,
+  "best_year_r": 3.3056,
+  "ex_best_year": {
+    "n": 133,
+    "net_exp_r": 0.0242,
+    "total_r": 3.2175,
+    "pf": 1.061,
+    "wr": 0.3609,
+    "max_dd_r": 10.771,
+    "avg_hold_days": 22.8
+  },
+  "ex_best_year_ci95": [
+    -0.1484,
+    0.2107
+  ],
+  "regimes": {
+    "2009-2011 Bull": {
+      "n": 28,
+      "net_exp_r": -0.0024,
+      "total_r": -0.0662,
+      "pf": 0.994,
+      "wr": 0.3929,
+      "max_dd_r": 3.813,
+      "avg_hold_days": 20.7
+    },
+    "2012-2015 Bear": {
+      "n": 33,
+      "net_exp_r": 0.0252,
+      "total_r": 0.8301,
+      "pf": 1.064,
+      "wr": 0.3333,
+      "max_dd_r": 5.565,
+      "avg_hold_days": 23.2
+    },
+    "2016-2018 Sideways": {
+      "n": 27,
+      "net_exp_r": -0.0352,
+      "total_r": -0.9494,
+      "pf": 0.927,
+      "wr": 0.2963,
+      "max_dd_r": 5.862,
+      "avg_hold_days": 26.2
+    },
+    "2019-2023 Macro Bull": {
+      "n": 39,
+      "net_exp_r": 0.085,
+      "total_r": 3.3144,
+      "pf": 1.252,
+      "wr": 0.4103,
+      "max_dd_r": 4.896,
+      "avg_hold_days": 25.2
+    },
+    "2024-2025 Breakout Bull": {
+      "n": 13,
+      "net_exp_r": 0.2611,
+      "total_r": 3.3942,
+      "pf": 1.687,
+      "wr": 0.3846,
+      "max_dd_r": 2.758,
+      "avg_hold_days": 23.6
+    }
+  },
+  "gates": {
+    "G1_beats_random_p95": false,
+    "G2_ci_lo_gt_0": false,
+    "G3_dsr_ge_095": false,
+    "G4_ex_best_year": false,
+    "G5_both_sides_and_2x_cost": false
+  },
+  "verdict": "FAIL"
+}

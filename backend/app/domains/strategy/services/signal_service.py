@@ -13,9 +13,17 @@ from app.domains.strategy.repositories import (
 from app.domains.strategy.repositories.strategy_repository import (
     get_strategy_for_update,
 )
+from app.domains.strategy.services.configuration import (
+    STRATEGY_TYPE_MOVING_AVERAGE_CROSSOVER,
+    StrategyConfigurationError,
+    required_candles_for_configuration,
+)
 from app.domains.strategy.services.signal_evaluator import (
     StrategyEvaluationError,
     evaluate_moving_average_crossover,
+)
+from app.domains.strategy.services.xau_strategies import (
+    evaluate_strategy_candles,
 )
 from app.domains.strategy.services.strategy_service import (
     StrategyNotFoundError,
@@ -88,20 +96,23 @@ async def evaluate_strategy_version(
         )
 
     configuration = strategy_version.configuration
-    slow_period = configuration["slow_period"]
+    try:
+        needed_candles = required_candles_for_configuration(configuration)
+    except StrategyConfigurationError as exc:
+        raise StrategyEvaluationError(str(exc)) from exc
 
     candles = await list_latest_candles(
         session,
         instrument=strategy_version.instrument,
         timeframe=strategy_version.timeframe,
         source=source,
-        limit=slow_period + 1,
+        limit=needed_candles,
     )
 
-    if len(candles) < slow_period + 1:
+    if len(candles) < needed_candles:
         raise StrategyEvaluationError(
             f"Insufficient completed candles: expected at least "
-            f"{slow_period + 1}, received {len(candles)}"
+            f"{needed_candles}, received {len(candles)}"
         )
 
     for previous, current in zip(candles, candles[1:]):
@@ -111,14 +122,42 @@ async def evaluate_strategy_version(
             )
 
     latest_candle = candles[-1]
+    now_utc = datetime.now(timezone.utc)
 
-    evaluated = evaluate_moving_average_crossover(
+    if configuration.get("type") == STRATEGY_TYPE_MOVING_AVERAGE_CROSSOVER:
+        evaluated_ma = evaluate_moving_average_crossover(
+            strategy_id=strategy_id,
+            strategy_version=version,
+            instrument=strategy_version.instrument,
+            configuration=configuration,
+            prices=[candle.close for candle in candles],
+            evaluated_at=now_utc,
+        )
+        signal, _inserted = await create_signal_if_absent(
+            session,
+            strategy_version_id=strategy_version.id,
+            candle_id=latest_candle.id,
+            action=evaluated_ma.action.value,
+            fast_sma=_persistable_sma(evaluated_ma.fast_sma),
+            slow_sma=_persistable_sma(evaluated_ma.slow_sma),
+            previous_fast_sma=_persistable_sma(
+                evaluated_ma.previous_fast_sma
+            ),
+            previous_slow_sma=_persistable_sma(
+                evaluated_ma.previous_slow_sma
+            ),
+            evaluated_at=evaluated_ma.evaluated_at,
+            reason=evaluated_ma.reason,
+        )
+        return signal
+
+    evaluated = evaluate_strategy_candles(
         strategy_id=strategy_id,
         strategy_version=version,
         instrument=strategy_version.instrument,
         configuration=configuration,
-        prices=[candle.close for candle in candles],
-        evaluated_at=datetime.now(timezone.utc),
+        candles=candles,
+        evaluated_at=now_utc,
     )
 
     signal, _inserted = await create_signal_if_absent(
@@ -126,15 +165,9 @@ async def evaluate_strategy_version(
         strategy_version_id=strategy_version.id,
         candle_id=latest_candle.id,
         action=evaluated.action.value,
-        fast_sma=_persistable_sma(evaluated.fast_sma),
-        slow_sma=_persistable_sma(evaluated.slow_sma),
-        previous_fast_sma=_persistable_sma(
-            evaluated.previous_fast_sma
-        ),
-        previous_slow_sma=_persistable_sma(
-            evaluated.previous_slow_sma
-        ),
-        evaluated_at=evaluated.evaluated_at,
+        indicators=evaluated.indicators,
+        proposed_stop_loss=evaluated.proposed_stop_loss,
+        evaluated_at=evaluated.evaluated_at or now_utc,
         reason=evaluated.reason,
     )
 

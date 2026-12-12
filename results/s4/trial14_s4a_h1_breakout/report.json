@@ -1,0 +1,130 @@
+{
+  "trial_number": 14,
+  "strategy": "s4_a_h1_vol_breakout",
+  "h1_sha256": "c6405384a058e109235bf0c7e0fccdd7c9eae5c1434385ff2b125bdaa8b4cf5b",
+  "summary_1x": {
+    "n": 941,
+    "net_exp_r": 0.0746,
+    "total_r": 70.1856,
+    "pf": 1.173,
+    "wr": 0.3804,
+    "max_dd_r": 36.432
+  },
+  "ci95_1x": [
+    -0.0085,
+    0.1707
+  ],
+  "summary_2x": {
+    "n": 941,
+    "net_exp_r": 0.0304,
+    "total_r": 28.621,
+    "pf": 1.066,
+    "wr": 0.3656,
+    "max_dd_r": 42.738
+  },
+  "ci95_2x": [
+    -0.0529,
+    0.1273
+  ],
+  "summary_3x": {
+    "n": 941,
+    "net_exp_r": -0.0138,
+    "total_r": -12.9436,
+    "pf": 0.972,
+    "wr": 0.3528,
+    "max_dd_r": 61.998
+  },
+  "ci95_3x": [
+    -0.097,
+    0.0838
+  ],
+  "sr_per_trade": 0.0541,
+  "dsr_repo_n14": 0.5492,
+  "dsr_bailey_n14": 0.4665,
+  "matched_random_control": {
+    "draws": 200,
+    "mean_r": 0.0276,
+    "p95_r": 0.0964
+  },
+  "long_split": {
+    "n": 554,
+    "net_exp_r": 0.0876,
+    "total_r": 48.525,
+    "pf": 1.206,
+    "wr": 0.3827,
+    "max_dd_r": 24.17
+  },
+  "short_split": {
+    "n": 387,
+    "net_exp_r": 0.056,
+    "total_r": 21.6606,
+    "pf": 1.127,
+    "wr": 0.3773,
+    "max_dd_r": 28.181
+  },
+  "best_year": 2013,
+  "best_year_r": 26.1475,
+  "ex_best_year": {
+    "n": 889,
+    "net_exp_r": 0.0495,
+    "total_r": 44.0381,
+    "pf": 1.112,
+    "wr": 0.3757,
+    "max_dd_r": 36.432
+  },
+  "ex_best_year_ci95": [
+    -0.0282,
+    0.1378
+  ],
+  "regimes": {
+    "2009-2011 Bull": {
+      "n": 177,
+      "net_exp_r": 0.0728,
+      "total_r": 12.8875,
+      "pf": 1.183,
+      "wr": 0.3898,
+      "max_dd_r": 13.446
+    },
+    "2012-2015 Bear": {
+      "n": 216,
+      "net_exp_r": 0.122,
+      "total_r": 26.3482,
+      "pf": 1.291,
+      "wr": 0.3981,
+      "max_dd_r": 11.499
+    },
+    "2016-2018 Sideways": {
+      "n": 182,
+      "net_exp_r": 0.0628,
+      "total_r": 11.4326,
+      "pf": 1.151,
+      "wr": 0.4121,
+      "max_dd_r": 13.153
+    },
+    "2019-2023 Macro Bull": {
+      "n": 278,
+      "net_exp_r": 0.0115,
+      "total_r": 3.193,
+      "pf": 1.024,
+      "wr": 0.3345,
+      "max_dd_r": 36.432
+    },
+    "2024-2025 Breakout Bull": {
+      "n": 88,
+      "net_exp_r": 0.1855,
+      "total_r": 16.3243,
+      "pf": 1.426,
+      "wr": 0.3977,
+      "max_dd_r": 7.321
+    }
+  },
+  "gates": {
+    "G1_n_ge_300": true,
+    "G2_beats_random_p95": false,
+    "G3_ci_lo_gt_0": false,
+    "G4_dsr_ge_095": false,
+    "G5_ex_best_year": false,
+    "G6_both_sides_and_2x_cost": false
+  },
+  "verdict": "FAIL"
+}

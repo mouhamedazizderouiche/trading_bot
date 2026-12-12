@@ -38,7 +38,7 @@ class RiskPolicyTests(unittest.TestCase):
             entry_price=Decimal("2650"),
             stop_loss=Decimal("2640"),
             quote_to_account_rate=Decimal("1"),
-            estimated_cost_per_lot=Decimal("0"),
+            estimated_entry_cost_per_lot=Decimal("0"),
         )
 
         self.policy = RiskPolicy(

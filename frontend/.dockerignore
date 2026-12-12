@@ -6,3 +6,6 @@ dist/
 .env.*
 .git/
 npm-debug.log*
+*.bak*
+*.backup-*
+backup_validation_*/

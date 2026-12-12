@@ -27,8 +27,12 @@ import {
   type StoredCandle,
 } from "./marketDataAnalytics";
 import {
+  emitMt5Notification,
   playAnalysisChime,
   playLevelPlotPing,
+  playMt5Alert,
+  playMt5Connect,
+  playMt5OrderOk,
   playPriceTick,
   playUiClick,
   readSoundEnabled,
@@ -179,10 +183,17 @@ export default function MarketDataTerminal({
   const chartApiRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const livePriceLineRef = useRef<IPriceLine | null>(null);
+  const formingBarRef = useRef<{
+    time: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+  } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => readSoundEnabled());
   const [showAnalysisPanel, setShowAnalysisPanel] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
   const [priceFlash, setPriceFlash] = useState<"up" | "down" | null>(null);
   const prevBidRef = useRef<number | null>(null);
 
@@ -233,13 +244,16 @@ export default function MarketDataTerminal({
     [drawingStorageKey],
   );
 
-  // Fetch sources + real historical candles from existing FastAPI endpoints
+  // Fetch sources + real historical candles from existing FastAPI endpoints (with 5s silent auto-refresh in latest mode)
   useEffect(() => {
     let cancelled = false;
+    let pollTimerId: number | null = null;
 
-    async function loadMarketData() {
-      setLoading(true);
-      setError("");
+    async function loadMarketData(silent: boolean) {
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      }
 
       try {
         const srcParams = new URLSearchParams({
@@ -257,8 +271,10 @@ export default function MarketDataTerminal({
         setSources(srcJson);
 
         if (srcJson.length === 0) {
-          setSelectedSource("");
-          setRawCandles([]);
+          if (!silent) {
+            setSelectedSource("");
+            setRawCandles([]);
+          }
           return;
         }
 
@@ -266,7 +282,9 @@ export default function MarketDataTerminal({
         const activeSource = srcJson.some((s) => s.source === selectedSource)
           ? selectedSource
           : (preferredMt5 ?? srcJson[0]).source;
-        setSelectedSource(activeSource);
+        if (activeSource !== selectedSource) {
+          setSelectedSource(activeSource);
+        }
 
         let url = "";
         if (rangePreset === "latest") {
@@ -329,23 +347,46 @@ export default function MarketDataTerminal({
         if (cancelled) return;
 
         const normalized = normalizeCandles(candleJson);
-        setRawCandles(normalized);
-        setTablePage(1);
-        setReplayActive(false);
-        setReplayPlaying(false);
+        setRawCandles((prev) => {
+          if (
+            silent &&
+            prev.length === normalized.length &&
+            prev.length > 0 &&
+            prev[prev.length - 1].timeSec === normalized[normalized.length - 1].timeSec &&
+            prev[prev.length - 1].close === normalized[normalized.length - 1].close
+          ) {
+            return prev;
+          }
+          return normalized;
+        });
+        if (!silent) {
+          setTablePage(1);
+          setReplayActive(false);
+          setReplayPlaying(false);
+        }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !silent) {
           setError(err instanceof Error ? err.message : "Failed to load market data.");
           setRawCandles([]);
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          if (!silent) setLoading(false);
+          if (rangePreset === "latest") {
+            pollTimerId = window.setTimeout(() => {
+              if (!cancelled && document.visibilityState !== "hidden") {
+                void loadMarketData(true);
+              }
+            }, 5_000);
+          }
+        }
       }
     }
 
-    void loadMarketData();
+    void loadMarketData(false);
     return () => {
       cancelled = true;
+      if (pollTimerId !== null) window.clearTimeout(pollTimerId);
     };
   }, [
     authenticatedFetch,
@@ -586,8 +627,91 @@ export default function MarketDataTerminal({
       chartApiRef.current = null;
       mainSeriesRef.current = null;
       priceLinesRef.current = [];
+      livePriceLineRef.current = null;
+      formingBarRef.current = null;
     };
   }, [visibleCandles, chartType, indicators, drawings, autoScroll, candleByTime]);
+
+  // Real-time MT5 live price line + live forming candle on the Lightweight Chart
+  useEffect(() => {
+    const series = mainSeriesRef.current;
+    if (!series) return;
+
+    if (livePriceLineRef.current) {
+      try {
+        series.removePriceLine(livePriceLineRef.current);
+      } catch {
+        // Ignore if chart was already disposed
+      }
+      livePriceLineRef.current = null;
+    }
+
+    if (replayActive || !quoteAge?.fresh || !quote) return;
+    const bidNum = Number(quote.bid);
+    const askNum = Number(quote.ask);
+    const mid = Number.isFinite(bidNum) && Number.isFinite(askNum) ? (bidNum + askNum) / 2 : NaN;
+    if (!Number.isFinite(mid) || mid <= 0) return;
+
+    livePriceLineRef.current = series.createPriceLine({
+      price: mid,
+      color: "#3FB984",
+      lineWidth: 2,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: "LIVE MT5",
+    });
+
+    // Update the live forming candle on the canvas in "latest" mode for intraday/daily timeframes
+    if (rangePreset === "latest" && visibleCandles.length > 0 && activeSpec.intervalSeconds <= 86400) {
+      const tickMs = Date.parse(quote.timestamp);
+      if (Number.isFinite(tickMs)) {
+        const tickSec = Math.floor(tickMs / 1000);
+        const bucketSec =
+          Math.floor(tickSec / activeSpec.intervalSeconds) * activeSpec.intervalSeconds;
+        const lastCompleted = visibleCandles[visibleCandles.length - 1];
+
+        if (bucketSec > lastCompleted.timeSec) {
+          const prev = formingBarRef.current;
+          const nextBar =
+            prev && prev.time === bucketSec
+              ? {
+                  time: bucketSec,
+                  open: prev.open,
+                  high: Math.max(prev.high, mid),
+                  low: Math.min(prev.low, mid),
+                  close: mid,
+                }
+              : {
+                  time: bucketSec,
+                  open: lastCompleted.close,
+                  high: Math.max(lastCompleted.close, mid),
+                  low: Math.min(lastCompleted.close, mid),
+                  close: mid,
+                };
+
+          formingBarRef.current = nextBar;
+          try {
+            if (chartType === "candlestick" || chartType === "bar") {
+              (series as ISeriesApi<"Candlestick" | "Bar">).update({
+                time: nextBar.time as UTCTimestamp,
+                open: nextBar.open,
+                high: nextBar.high,
+                low: nextBar.low,
+                close: nextBar.close,
+              });
+            } else {
+              (series as ISeriesApi<"Line" | "Area">).update({
+                time: nextBar.time as UTCTimestamp,
+                value: nextBar.close,
+              });
+            }
+          } catch {
+            // Ignore transient chart disposal/order mismatches
+          }
+        }
+      }
+    }
+  }, [quote, quoteAge?.fresh, replayActive, rangePreset, visibleCandles, chartType, activeSpec.intervalSeconds]);
 
   // Zoom & navigation helpers
   const zoomChart = (factor: number) => {
@@ -659,25 +783,29 @@ export default function MarketDataTerminal({
   const analysis = useMemo(() => analyzeMarket(visibleCandles), [visibleCandles]);
   const activeSourceMeta = sources.find((s) => s.source === selectedSource);
 
-  const isWeekendClosed = useMemo(() => {
-    const now = new Date();
-    const day = now.getUTCDay();
-    const hour = now.getUTCHours();
-    return day === 6 || (day === 5 && hour >= 21) || (day === 0 && hour < 22);
-  }, []);
+  const nowUtc = new Date();
+  const utcDay = nowUtc.getUTCDay();
+  const utcHour = nowUtc.getUTCHours();
+  const isWeekendClosed =
+    utcDay === 6 || (utcDay === 5 && utcHour >= 21) || (utcDay === 0 && utcHour < 22);
 
   const handleToggleSound = () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
     writeSoundEnabled(next);
-    if (next) playUiClick(true);
+    if (next) {
+      playMt5Connect(true);
+      emitMt5Notification(
+        "connect",
+        "MT5 Audio Enabled",
+        "Calm low-fatigue acoustic alerts active.",
+      );
+    }
   };
 
   const handleRunAnalysis = () => {
-    setShowAnalysisPanel(true);
-    setIsScanning(true);
+    setShowAnalysisPanel((v) => !v);
     playAnalysisChime(soundEnabled);
-    window.setTimeout(() => setIsScanning(false), 550);
   };
 
   const handlePlotSupportResistance = () => {
@@ -729,8 +857,8 @@ export default function MarketDataTerminal({
                 : isWeekendClosed
                   ? "MARKET CLOSED · WEEKEND"
                   : quoteAge
-                    ? `MT5 · ${quoteAge.label}`
-                    : "MT5 FEED"}
+                    ? `STALE MT5 · ${quoteAge.label}`
+                    : "MT5 OFFLINE"}
             </span>
           </div>
           <div className="mdt-quote-strip">
@@ -753,13 +881,13 @@ export default function MarketDataTerminal({
         <div className="mdt-header-right">
           <button
             type="button"
-            className={`mdt-analyze-btn ${isScanning ? "is-scanning" : ""}`}
+            className={`mdt-analyze-btn ${showAnalysisPanel ? "active" : ""}`}
             onClick={handleRunAnalysis}
             disabled={visibleCandles.length < 5}
-            title="Run real-time technical market analysis on loaded XAUUSD candles"
+            title="Toggle client-side technical analysis panel (research only)"
           >
             <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">auto_awesome</span>
-            <span>{isScanning ? "Analyzing..." : "Analyze Market"}</span>
+            <span>{showAnalysisPanel ? "Hide Analysis" : "Technical Analysis"}</span>
           </button>
 
           <button
@@ -767,13 +895,42 @@ export default function MarketDataTerminal({
             className={`mdt-sfx-btn ${soundEnabled ? "is-on" : ""}`}
             onClick={handleToggleSound}
             aria-pressed={soundEnabled}
-            title={soundEnabled ? "Disable terminal sound effects" : "Enable terminal sound effects"}
+            title={soundEnabled ? "Disable MT5 sound effects" : "Enable MT5 sound effects"}
           >
             <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">
               {soundEnabled ? "volume_up" : "volume_off"}
             </span>
-            <span>SFX {soundEnabled ? "ON" : "OFF"}</span>
+            <span>MT5 SFX {soundEnabled ? "ON" : "OFF"}</span>
           </button>
+
+          {soundEnabled && (
+            <button
+              type="button"
+              className="mdt-sfx-btn"
+              onClick={() => {
+                playMt5OrderOk(true);
+                emitMt5Notification(
+                  "ok",
+                  "MT5 Journal · Acoustic Check",
+                  "Warm trading-psychology confirmation tone active.",
+                );
+              }}
+              onDoubleClick={() => {
+                playMt5Alert(true);
+                emitMt5Notification(
+                  "alert",
+                  "MT5 Price Alert Preview",
+                  "Calm focused alert chime verified.",
+                );
+              }}
+              title="Click to test MT5 confirmation notification (double-click for MT5 alert)"
+            >
+              <span className="material-symbols-outlined ov-icon-16" aria-hidden="true">
+                notifications_active
+              </span>
+              <span>Test</span>
+            </button>
+          )}
 
           <label className="mdt-inline-field">
             <span className="ov-label-sm">SOURCE</span>
@@ -1213,18 +1370,18 @@ export default function MarketDataTerminal({
         )}
       </section>
 
-      {/* C2. AURELIA TECHNICAL MARKET ANALYSIS PANEL */}
+      {/* C2. CLIENT-SIDE TECHNICAL INDICATORS PANEL (RESEARCH ONLY) */}
       {showAnalysisPanel && analysis && (
         <section
-          className={`ov-panel mdt-analysis-card ${isScanning ? "is-scanning" : ""}`}
-          aria-label="Aurelia Market Analysis"
+          className="ov-panel mdt-analysis-card"
+          aria-label="Technical Indicators Summary"
         >
           <header className="ov-panel-header">
             <div className="ov-title-row">
               <span className="material-symbols-outlined ov-icon-20 ov-text-gold" aria-hidden="true">
                 auto_awesome
               </span>
-              <h2 className="ov-panel-title">Aurelia Market Analysis · XAUUSD {activeSpec.label}</h2>
+              <h2 className="ov-panel-title">Technical Indicators Summary (Research Only) · XAUUSD {activeSpec.label}</h2>
               <span
                 className={`mdt-bias-badge ${
                   analysis.bias === "Bullish"

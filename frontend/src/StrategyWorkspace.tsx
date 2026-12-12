@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import StrategyStudio, { type StrategyRules } from "./StrategyStudio";
 
 type StrategyStatus = "draft" | "active" | "paused" | "archived";
 
@@ -17,13 +18,68 @@ type StrategyVersion = {
   version: number;
   instrument: string;
   timeframe: string;
-  configuration: {
+  configuration: Record<string, unknown> & {
     type: string;
-    fast_period: number;
-    slow_period: number;
+    fast_period?: number;
+    slow_period?: number;
   };
   created_at: string;
 };
+
+function requiredCandlesForConfig(config: Record<string, unknown>): number {
+  const t = String(config.type ?? "");
+  if (t === "moving_average_crossover") {
+    return Number(config.slow_period ?? 30) + 1;
+  }
+  if (t === "gold_volume_profile") {
+    return Math.max(
+      Number(config.lookback_bars ?? 48) + 2,
+      Number(config.rsi_period ?? 14) + 2,
+      Number(config.atr_period ?? 14) + 2,
+    );
+  }
+  if (t === "engulfing_trap") {
+    return Math.max(
+      Number(config.swing_lookback ?? 12) + 3,
+      Number(config.volume_lookback ?? 10) + 2,
+      Number(config.atr_period ?? 14) + 2,
+    );
+  }
+  if (t === "ema_rsi_atr") {
+    return Math.max(
+      Number(config.slow_ema ?? 50) + 2,
+      Number(config.rsi_period ?? 14) + 2,
+      Number(config.atr_period ?? 14) + 2,
+    );
+  }
+  if (t === "supertrend_momentum") {
+    return Math.max(
+      Number(config.trend_ema_period ?? 80) + 2,
+      Number(config.atr_period ?? 10) + 3,
+    );
+  }
+  return 31;
+}
+
+function summarizeConfig(config: Record<string, unknown>): string {
+  const t = String(config.type ?? "");
+  if (t === "moving_average_crossover") {
+    return `SMA ${config.fast_period}/${config.slow_period}`;
+  }
+  if (t === "gold_volume_profile") {
+    return `Volume Profile (${config.lookback_bars}b · ${config.risk_reward}R)`;
+  }
+  if (t === "engulfing_trap") {
+    return `Engulfing Trap (${config.swing_lookback}b swing · ${config.risk_reward}R)`;
+  }
+  if (t === "ema_rsi_atr") {
+    return `EMA ${config.fast_ema}/${config.slow_ema} + RSI(${config.rsi_period})`;
+  }
+  if (t === "supertrend_momentum") {
+    return `SuperTrend(${config.atr_period}, ${config.atr_multiplier}x)`;
+  }
+  return t || "custom";
+}
 
 type StrategySignal = {
   id: number;
@@ -86,6 +142,15 @@ export default function StrategyWorkspace({
   authenticatedFetch,
   onStrategiesChanged,
 }: Props) {
+  const [workspaceTab, setWorkspaceTab] = useState<"vault" | "discovery" | "builder">("vault");
+  const [draftTemplate, setDraftTemplate] = useState<{
+    name: string;
+    description: string;
+    timeframe: string;
+    configuration: Record<string, unknown>;
+    rules: StrategyRules;
+  } | null>(null);
+
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [versions, setVersions] = useState<StrategyVersion[]>([]);
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
@@ -187,7 +252,7 @@ export default function StrategyWorkspace({
     setSelectedSource("");
 
     try {
-      const requiredCandles = version.configuration.slow_period + 1;
+      const requiredCandles = requiredCandlesForConfig(version.configuration);
       const params = new URLSearchParams({
         instrument: version.instrument,
         timeframe: version.timeframe,
@@ -435,6 +500,35 @@ export default function StrategyWorkspace({
         </div>
 
         <div className="strategy-workspace-actions">
+          <div className="cs-subnav" role="tablist" aria-label="Strategy studio views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "vault"}
+              className={`cs-subnav-btn ${workspaceTab === "vault" ? "is-active" : ""}`}
+              onClick={() => setWorkspaceTab("vault")}
+            >
+              Vault
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "discovery"}
+              className={`cs-subnav-btn ${workspaceTab === "discovery" ? "is-active" : ""}`}
+              onClick={() => setWorkspaceTab("discovery")}
+            >
+              Discovery
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "builder"}
+              className={`cs-subnav-btn ${workspaceTab === "builder" ? "is-active" : ""}`}
+              onClick={() => setWorkspaceTab("builder")}
+            >
+              Build &amp; Backtest
+            </button>
+          </div>
           <button
             type="button"
             className="secondary-button"
@@ -443,19 +537,38 @@ export default function StrategyWorkspace({
           >
             Refresh
           </button>
-          <button
-            type="button"
-            className="login-button"
-            onClick={() => {
-              setShowCreateForm((value) => !value);
-              setError("");
-              setNotice("");
-            }}
-          >
-            {showCreateForm ? "Cancel" : "New strategy"}
-          </button>
+          {workspaceTab === "vault" && (
+            <button
+              type="button"
+              className="login-button"
+              onClick={() => {
+                setShowCreateForm((value) => !value);
+                setError("");
+                setNotice("");
+              }}
+            >
+              {showCreateForm ? "Cancel" : "New strategy"}
+            </button>
+          )}
         </div>
       </div>
+
+      {workspaceTab !== "vault" ? (
+        <StrategyStudio
+          mode={workspaceTab}
+          authenticatedFetch={authenticatedFetch}
+          draftTemplate={draftTemplate}
+          onSelectTemplate={setDraftTemplate}
+          onSwitchToBuilder={() => setWorkspaceTab("builder")}
+          onSavedToVault={async (createdId) => {
+            await onStrategiesChanged();
+            setSelectedId(createdId);
+            setWorkspaceTab("vault");
+            setNotice("Strategy cloned to Vault with version v1.");
+          }}
+        />
+      ) : (
+      <>
 
       {error && <div className="error-message" role="alert">{error}</div>}
       {notice && <div className="success-message" role="status">{notice}</div>}
@@ -658,7 +771,7 @@ export default function StrategyWorkspace({
                         <span>
                           <strong>Version {version.version}</strong>
                           <small>
-                            {version.instrument} · {version.timeframe} · SMA {version.configuration.fast_period}/{version.configuration.slow_period}
+                            {version.instrument} · {version.timeframe} · {summarizeConfig(version.configuration)}
                           </small>
                         </span>
                         <small>{dateLabel(version.created_at)}</small>
@@ -688,12 +801,12 @@ export default function StrategyWorkspace({
                     No eligible candle sources are available for this version.
                     The feed must contain at least{" "}
                     {(() => {
-                      const slowPeriod = versions.find(
+                      const currentVersion = versions.find(
                         (item) => item.version === selectedVersion,
-                      )?.configuration.slow_period;
-                      return slowPeriod === undefined
+                      );
+                      return currentVersion === undefined
                         ? "the required number of"
-                        : slowPeriod + 1;
+                        : requiredCandlesForConfig(currentVersion.configuration);
                     })()}{" "}
                     completed candles.
                   </p>
@@ -784,6 +897,8 @@ export default function StrategyWorkspace({
             )}
           </div>
         </div>
+      )}
+      </>
       )}
 
       <p className="strategy-workspace-disclaimer">
