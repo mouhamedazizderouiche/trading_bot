@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type StrategyRules = {
   entries: string[];
@@ -407,6 +407,8 @@ export default function StrategyStudio({
   const [studioError, setStudioError] = useState("");
   const [studioNotice, setStudioNotice] = useState("");
 
+  const discoveryRequestedRef = useRef(false);
+
   const loadDiscovery = useCallback(async () => {
     setCatalogLoading(true);
     setCatalogError("");
@@ -418,6 +420,7 @@ export default function StrategyStudio({
       const data = (await response.json()) as DiscoveryItem[];
       setCatalog(Array.isArray(data) ? data : []);
     } catch (err) {
+      discoveryRequestedRef.current = false;
       setCatalogError(err instanceof Error ? err.message : "Could not load Discovery strategies.");
     } finally {
       setCatalogLoading(false);
@@ -425,10 +428,11 @@ export default function StrategyStudio({
   }, [authenticatedFetch]);
 
   useEffect(() => {
-    if (mode === "discovery" && catalog.length === 0) {
+    if (mode === "discovery" && !discoveryRequestedRef.current) {
+      discoveryRequestedRef.current = true;
       void loadDiscovery();
     }
-  }, [mode, catalog.length, loadDiscovery]);
+  }, [mode, loadDiscovery]);
 
   useEffect(() => {
     if (!draftTemplate) return;

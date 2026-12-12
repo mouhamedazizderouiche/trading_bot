@@ -112,7 +112,7 @@ async def security_headers_and_limits_middleware(request: Request, call_next):
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
     )
-    if request.url.path.startswith("/api/v1/auth/"):
+    if request.url.path.startswith("/api/v1/"):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     return response

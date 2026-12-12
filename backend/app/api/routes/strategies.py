@@ -131,6 +131,24 @@ def _check_backtest_rate_limit(client_ip: str) -> None:
     q.append(now_m)
 
 
+_TF_TO_DB = {
+    "M1": "1m",
+    "1M": "1m",
+    "M5": "5m",
+    "5M": "5m",
+    "M15": "15m",
+    "15M": "15m",
+    "M30": "30m",
+    "30M": "30m",
+    "H1": "1h",
+    "1H": "1h",
+    "H4": "4h",
+    "4H": "4h",
+    "D1": "1d",
+    "1D": "1d",
+}
+
+
 @router.post("/studio/backtest")
 async def run_studio_backtest_endpoint(
     payload: StrategyBacktestRequest,
@@ -142,6 +160,7 @@ async def run_studio_backtest_endpoint(
 
     instrument = payload.instrument.strip().upper()
     timeframe = payload.timeframe.strip().upper()
+    db_timeframe = _TF_TO_DB.get(timeframe, timeframe.lower())
 
     try:
         needed = required_candles_for_configuration(payload.configuration) + 5
@@ -154,7 +173,7 @@ async def run_studio_backtest_endpoint(
     db_candles = await list_latest_candles(
         session,
         instrument=instrument,
-        timeframe=timeframe,
+        timeframe=db_timeframe,
         source=payload.source,
         limit=max(payload.candle_limit, needed),
     )

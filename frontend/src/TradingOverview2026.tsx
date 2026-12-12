@@ -62,11 +62,11 @@ type Props = {
 };
 
 const RANGE_TABS = [
-  { id: "M5", label: "1D" },
-  { id: "M15", label: "1W" },
-  { id: "H1", label: "1M" },
-  { id: "H4", label: "3M" },
-  { id: "D1", label: "1Y" },
+  { id: "5m", label: "1D" },
+  { id: "15m", label: "1W" },
+  { id: "1h", label: "1M" },
+  { id: "4h", label: "3M" },
+  { id: "1d", label: "1Y" },
   { id: "ALL", label: "ALL" },
 ];
 
@@ -281,7 +281,7 @@ export default function TradingOverview2026({
   onNavigate,
   onTimeframeChange,
 }: Props) {
-  const [selectedRange, setSelectedRange] = useState("M15");
+  const [selectedRange, setSelectedRange] = useState("15m");
   const [chartMode, setChartMode] = useState<"glow" | "candles">("glow");
   const [candleSeries, setCandleSeries] = useState<CandlePoint[]>([]);
 
@@ -289,7 +289,7 @@ export default function TradingOverview2026({
     let active = true;
     async function loadCurve() {
       try {
-        const tf = selectedRange === "ALL" ? "H1" : selectedRange;
+        const tf = selectedRange === "ALL" ? "1h" : selectedRange;
         const srcRes = await authenticatedFetch(
           `/api/v1/market-data/sources?instrument=XAUUSD&timeframe=${tf}&min_candles=1`
         );
@@ -301,7 +301,7 @@ export default function TradingOverview2026({
             ? String((sources[0] as { source: unknown }).source)
             : "mt5";
         const res = await authenticatedFetch(
-          `/api/v1/market-data/candles?instrument=XAUUSD&timeframe=${tf}&source=${encodeURIComponent(firstSource)}&limit=48`
+          `/api/v1/market-data/candles/latest?instrument=XAUUSD&timeframe=${tf}&source=${encodeURIComponent(firstSource)}&limit=48`
         );
         if (!res.ok || !active) return;
         const data: unknown = await res.json();
