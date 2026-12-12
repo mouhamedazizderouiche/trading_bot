@@ -341,7 +341,10 @@ def test_p0_10_emergency_exit_permitted_while_daily_locked() -> None:
     async def _fake_state(_db):
         return {"state": sess.state}
 
-    with patch.object(eng, "get_auto_trading_state", side_effect=_fake_state):
+    with (
+        patch.object(eng, "_now_utc", return_value=now),
+        patch.object(eng, "get_auto_trading_state", side_effect=_fake_state),
+    ):
         asyncio.run(eng.stop_mode2_session(db, session_id=10, emergency=True, actor="client"))
 
     assert kill_flag.is_active is True

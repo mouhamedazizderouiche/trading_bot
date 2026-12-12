@@ -97,18 +97,42 @@ class StrategySignalRecord(Base):
             return None
         return Decimal(str(raw))
 
+    def _set_indicator_decimal(self, key: str, value: Decimal | None) -> None:
+        current = dict(self.indicators or {})
+        if value is None:
+            current.pop(key, None)
+        else:
+            current[key] = str(value)
+        self.indicators = current
+
     @property
     def fast_sma(self) -> Decimal | None:
         return self._indicator_decimal("fast_sma")
+
+    @fast_sma.setter
+    def fast_sma(self, value: Decimal | None) -> None:
+        self._set_indicator_decimal("fast_sma", value)
 
     @property
     def slow_sma(self) -> Decimal | None:
         return self._indicator_decimal("slow_sma")
 
+    @slow_sma.setter
+    def slow_sma(self, value: Decimal | None) -> None:
+        self._set_indicator_decimal("slow_sma", value)
+
     @property
     def previous_fast_sma(self) -> Decimal | None:
         return self._indicator_decimal("previous_fast_sma")
 
+    @previous_fast_sma.setter
+    def previous_fast_sma(self, value: Decimal | None) -> None:
+        self._set_indicator_decimal("previous_fast_sma", value)
+
     @property
     def previous_slow_sma(self) -> Decimal | None:
         return self._indicator_decimal("previous_slow_sma")
+
+    @previous_slow_sma.setter
+    def previous_slow_sma(self, value: Decimal | None) -> None:
+        self._set_indicator_decimal("previous_slow_sma", value)
