@@ -45,11 +45,6 @@ from app.domains.strategy.services.discovery_catalog import (
 from app.domains.strategy.services.rule_parser import parse_prompt_to_strategy
 from app.domains.strategy.services.signal_evaluator import StrategyEvaluationError
 from app.domains.strategy.services.s3e_live_evaluator import evaluate_s3e_live
-from app.domains.strategy.services.paper_trading import (
-    close_open_paper_trade,
-    get_paper_portfolio,
-    step_paper_engine,
-)
 
 
 router = APIRouter(dependencies=[Depends(get_current_admin)],

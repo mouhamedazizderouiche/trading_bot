@@ -1,5 +1,7 @@
 ﻿from app.domains.strategy.schemas.strategy import (
+    StrategyBacktestRequest,
     StrategyCreate,
+    StrategyParseRequest,
     StrategyRead,
     StrategyStatusUpdate,
     StrategyVersionCreate,
@@ -9,7 +11,9 @@
 )
 
 __all__ = [
+    "StrategyBacktestRequest",
     "StrategyCreate",
+    "StrategyParseRequest",
     "StrategyRead",
     "StrategyStatusUpdate",
     "StrategyVersionCreate",
